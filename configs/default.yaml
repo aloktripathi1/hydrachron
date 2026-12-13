@@ -1,0 +1,16 @@
+# One model answers for every system, so the comparison is the retrieval and reasoning, not the LLM.
+llm: openai/gpt-4.1-mini
+# The graph is built with the same model. Its cost is reported, and amortised per question.
+extract_llm: openai/gpt-4.1-mini
+
+# Vector baselines. Local ONNX models: free, deterministic, no API key.
+embedder: fastembed/BAAI/bge-base-en-v1.5
+reranker: fastembed/Xenova/ms-marco-MiniLM-L-6-v2
+k: 8          # passages in every RAG context (about 700 tokens)
+pool: 40      # hybrid: fused candidates before reranking
+
+# Graph
+store: hydradb   # hydradb (required by the challenge) | kuzu (embedded, for quick local iteration)
+parser: llm      # llm | rules (TimeQA question templates; ablation)
+
+concurrency: 8
