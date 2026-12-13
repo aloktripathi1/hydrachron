@@ -166,30 +166,36 @@ class GraphQA:
         parsed = await self.parse(q.question)
         usage.add(parsed.usage)
         matches = await self.resolve(parsed.subject)
-        timeline: list[Any] = []
+        on_record: list[tuple[str, str, list[Any]]] = []  # (subject, relation, every stint) for relations with stints
         for match in matches[:2]:
             sid = match.entity.id if hasattr(match, "entity") else match.id
-            for rel in parsed.relations:
+            for rel in parsed.relations:  # best-guess relation first; the first one with a stint in the window wins
                 every = await self.stints(sid, rel)
                 if not every:
                     continue
-                timeline = every
+                on_record.append((sid, rel, every))
                 if parsed.window is None or self.time_reasoning == "llm":
                     return await self._read_timeline(q, parsed, sid, rel, every, usage, t0)
                 hits = await self.stints(sid, rel, parsed.window.interval)
                 if hits:
                     return await self._pick(q, parsed, sid, rel, hits, every, usage, t0)
-                if self.abstain:
-                    lines = "; ".join(f"{r.properties.get('object_name')} [{fmt(r.properties.get('start'))} → {fmt(r.properties.get('end'))})" for r in sorted(every, key=lambda r: r.properties.get("start") or 0))
-                    return Prediction(
-                        q.qid,
-                        "",
-                        usage=usage,
-                        latency_s=time.perf_counter() - t0 + usage.latency_s,
-                        route="abstain",
-                        path=[{"subject": sid, "relation": rel, "window": str(parsed.window.interval)}],
-                        explanation=f"{len(every)} {rel} stints on record for {sid} ({lines}); none overlaps {parsed.window.interval}.",
-                    )
+            if on_record:
+                break
+        if on_record and self.abstain:
+            sid, rel, every = on_record[0]
+            lines = "; ".join(
+                f"{r.properties.get('object_name')} [{fmt(r.properties.get('start'))} → {fmt(r.properties.get('end'))})"
+                for r in sorted(every, key=lambda r: r.properties.get("start") or 0)
+            )
+            return Prediction(
+                q.qid,
+                "",
+                usage=usage,
+                latency_s=time.perf_counter() - t0 + usage.latency_s,
+                route="abstain",
+                path=[{"subject": sid, "relation": rel, "window": str(parsed.window.interval)}],
+                explanation=f"{len(every)} {rel} stints on record for {sid} ({lines}); none overlaps {parsed.window.interval}.",
+            )
         return await self._fallback(q, parsed, matches, usage, t0, "no stint of " + "/".join(parsed.relations) if matches else "subject not in graph")
 
     async def _pick(self, q, parsed, sid, rel, hits, every, usage, t0) -> Prediction:

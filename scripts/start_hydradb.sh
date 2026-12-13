@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Start a local HydraDB node for Tenure and print the env lines to put in .env.
 # Uses graph-node from PATH, else builds it from github.com/hydra-db/hydradb, else Docker (ghcr.io/hydra-db/hydradb).
+# Building needs Rust plus: apt-get install libcypher-parser-dev libgraphblas-dev libffi-dev pkg-config clang libclang-dev cmake
+# and LAGraph 1.0.2 as a static lib (hydradb/scripts/install_lagraph.sh <prefix>), with LAGRAPH_LIB_DIR=<prefix>/lib.
 set -euo pipefail
 
 DIR="${HYDRADB_DIR:-$PWD/.hydradb}"
@@ -13,7 +15,8 @@ export LOCAL_PATH="$DIR/store" GRAPH_DATA_CACHE_DIR="$DIR/cache" GRAPH_AUTH_TOKE
 
 if ! command -v graph-node >/dev/null && [ "${HYDRADB_BUILD:-0}" = "1" ]; then
   git clone --depth 1 https://github.com/hydra-db/hydradb "$DIR/src" 2>/dev/null || true
-  (cd "$DIR/src" && cargo build --locked --release \
+  [ -f "$DIR/lagraph/lib/liblagraph.a" ] || "$DIR/src/scripts/install_lagraph.sh" "$DIR/lagraph"
+  (cd "$DIR/src" && LAGRAPH_LIB_DIR="$DIR/lagraph/lib" cargo build --locked --release \
      --features server-runtime,experimental-cypher-engine,datafusion-cypher-engine --bin graph-node)
   export PATH="$DIR/src/target/release:$PATH"
 fi

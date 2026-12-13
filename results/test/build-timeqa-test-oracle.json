@@ -1,0 +1,23 @@
+{
+  "namespace": "timeqa-test-oracle",
+  "store": "kuzu",
+  "model": null,
+  "oracle": true,
+  "counts": {
+    "pages": 749,
+    "stints": 2735,
+    "ended": 2735,
+    "relations_written": 2735,
+    "entities_written": 3303,
+    "warnings": 0
+  },
+  "end_basis": {
+    "stated": 2735
+  },
+  "extraction_usage": {},
+  "extraction_failures": [],
+  "seconds": {
+    "extract": 0.0,
+    "total": 185.4
+  }
+}
