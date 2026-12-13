@@ -135,8 +135,10 @@ async def complete(
                 resp = await litellm.acompletion(**kwargs)
                 latency = time.perf_counter() - t0
                 break
-            except Exception as exc:  # rate limits, timeouts, transient 5xx
-                if attempt == retries:
+            except Exception as exc:  # rate limits, timeouts, transient 5xx; bad keys and bad requests fail at once
+                fatal = any(k in type(exc).__name__ for k in ("Authentication", "BadRequest", "NotFound", "Permission"))
+                fatal = fatal or any(k in str(exc).lower() for k in ("missing credentials", "api key", "api_key"))
+                if attempt == retries or fatal:
                     raise
                 await asyncio.sleep(delay)
                 delay *= 2

@@ -10,7 +10,7 @@ PORT="${HYDRADB_PORT:-7687}"
 mkdir -p "$DIR/store" "$DIR/cache"
 [ -f "$DIR/auth-token" ] || (umask 077 && openssl rand -hex 32 > "$DIR/auth-token")
 
-export CLOUD_PROVIDER=local GRAPH_ALLOW_PLAINTEXT=true GRAPH_NODE_LOG=warn RUST_MIN_STACK=33554432
+export CLOUD_PROVIDER=local GRAPH_ALLOW_PLAINTEXT=true GRAPH_NODE_LOG=warn RUST_MIN_STACK=33554432 GRAPH_USAGE_REPORT_ENABLED=false
 export LOCAL_PATH="$DIR/store" GRAPH_DATA_CACHE_DIR="$DIR/cache" GRAPH_AUTH_TOKEN_FILE="$DIR/auth-token"
 
 if ! command -v graph-node >/dev/null && [ "${HYDRADB_BUILD:-0}" = "1" ]; then
