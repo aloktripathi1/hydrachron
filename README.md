@@ -171,35 +171,58 @@ or when gains flatten.
 
 ## Results
 
-Official hard test split, 3,078 questions: `make eval` writes `results/test/RESULTS.md` and `metrics.json` (slices by time
-expression and relation, KYC relations separately). Reported per system: EM, F1, EM on answerable, abstain recall, 95%
-bootstrap CI, dollars per question (query only, and with the one-off build amortized over all 3,078 questions), p50/p95
-latency, and the paired exact McNemar p-value of HydraChron against the best baseline.
+Official hard test split, 3,078 questions, one model for every system (`mistral-small-3.2-24b-instruct`), Kuzu store.
+`make eval` writes `results/test/RESULTS.md` and `metrics.json` (slices by time expression and by relation).
 
-**Measured so far, on the 300-question dev tuning sample** ([docs/dev-results.md](docs/dev-results.md)):
+| System | EM | 95% CI | F1 | EM (answerable) | Abstain recall | Query $/question | With build $/question | LLM calls/question |
+|---|---|---|---|---|---|---|---|---|
+| Vector RAG (dense top-8) | 47.1 | 45.4-48.9 | 55.0 | 48.6 | **38.5** | 0.00010 | 0.00010 | 1.00 |
+| **HydraChron** | **48.7** | 47.1-50.5 | **57.7** | **52.6** | 26.7 | **0.00005** | 0.00028 | 0.57 |
+| Gold graph (annotated facts), **oracle ceiling, not a result** | 98.2 | 97.7-98.7 | 98.5 | 98.5 | 96.6 | 0 | 0 | 0 |
 
-| System | EM | 95% CI | F1 | EM (answerable) | Abstain recall |
-|---|---|---|---|---|---|
-| Vector RAG (dense top-8) | 49.0 | 43.3-54.7 | 57.8 | 49.4 | 45.5 |
-| Hybrid RAG (BM25 + dense + rerank) | 48.0 | 42.3-53.7 | 56.4 | 48.7 | 42.4 |
-| **HydraChron** | 46.3 | 41.0-52.0 | 58.7 | 49.4 | 21.2 |
+What this does and does not show:
 
-On this sample HydraChron does **not** beat vector RAG on EM (McNemar p = 0.40, not significant): it ties on answerable
-questions and has the best F1, and it loses on refusing unanswerable ones. Extraction recall is the limit
-(59.5% of annotated stints), and the model is a 24B model chosen to fit a 2 USD budget. Do not read the dev sample as
-the benchmark: it uses a smaller corpus and was used for tuning.
+- HydraChron is ahead of vector RAG by 1.6 EM points, and by 4 points on questions that have an answer. The paired exact
+  McNemar test gives **p = 0.10** (HydraChron right and vector wrong on 433 questions, the reverse on 385), so the EM
+  difference is **not statistically significant** at the 0.05 level. The answerable-question gap is larger and its
+  interval does not overlap vector's, but it is a slice, not the headline test.
+- HydraChron is **worse at refusing** unanswerable questions (26.7% vs 38.5% recall). Extraction sometimes guesses an end
+  date that makes a stint overlap a window it should not.
+- Per question, HydraChron's queries cost half as much (a graph read needs no LLM call for most questions), but the
+  one-off graph build cost $0.70 (about $0.00023 per question over the 3,078 questions), so **with the build amortized it
+  costs more per question than vector RAG** on a split this size. Latency is similar (p50 3.1 s vs 3.0 s, p95 9.9 s vs 8.0 s;
+  latencies are those of the original calls, replayed from the cache).
+- On relations a due-diligence analyst screens (roles, employers, boards, ownership, party), the two are tied (45.3 vs 45.7
+  EM). The gain is on the other relations (51.5 vs 48.3), and on "before X" questions (42.9 vs 36.1). Sports-team
+  questions are 28% of the split.
+- The gold graph shows the graph read, the interval arithmetic and the abstention rule are sound when the graph is right.
+  The gap between it and HydraChron is extraction error: extraction recovers 59.5% of annotated stints on dev (mean IoU 0.63).
+  The oracle is a ceiling, never the headline.
+- The model is a 24B model chosen to fit a 2 USD budget. Absolute numbers would be higher with a stronger one.
 
-Measured with no LLM on the official test split, rules parser, Kuzu store:
+Hybrid RAG (BM25 + dense + rerank) ran on the 500-question sample only (see the table below), because its CPU retrieval
+step and the remaining budget did not allow the full split.
 
-| System | EM | 95% CI | F1 | EM (answerable) | Abstain recall |
-|---|---|---|---|---|---|
-| Gold graph (annotated facts through the same pipeline), **oracle ceiling, not a result** | 98.2 | 97.7-98.7 | 98.5 | 98.5 | 96.6 |
+**The same 500 test questions, all three systems** (`subsets/test500.txt`, seeded sample; `python scripts/subset_report.py`):
 
-The gold graph shows the graph read, the interval arithmetic and the abstention rule are sound when the graph is right; the
-gap between it and HydraChron is extraction error. It is never the headline.
+| System | EM | 95% CI | F1 | EM (answerable) | Abstain recall | Query $/question |
+|---|---|---|---|---|---|---|
+| Vector RAG | 46.8 | 42.4-51.0 | 55.6 | 47.8 | 41.1 | 0.00010 |
+| **Hybrid RAG (BM25 + dense + rerank)** | **50.2** | 45.8-54.6 | 58.7 | 50.8 | **46.6** | 0.00010 |
+| HydraChron | 48.0 | 43.4-52.6 | **59.2** | 50.6 | 32.9 | **0.00005** |
 
-The official test numbers for vector RAG, hybrid RAG and HydraChron are written by `make eval` into
-`results/test/RESULTS.md`; the table in this section is updated from that file when the run finishes.
+**HydraChron does not beat the tuned hybrid baseline.** On these 500 questions hybrid RAG is 2.2 EM points ahead of
+HydraChron (McNemar p = 0.37, not significant) and refuses unanswerable questions more often. HydraChron has the best F1
+and the lowest query cost. The hybrid latency in `results/test500/RESULTS.md` was measured with several CPU-bound
+processes competing for the same cores, so it is not comparable with the other rows.
+
+So the supportable claim is narrower than "graph beats RAG": on the full split HydraChron is ahead of plain vector RAG by
+1.6 EM points (not significant), clearly ahead on questions that have an answer, and cheaper per query, while a tuned
+hybrid retriever is as good or better on EM, mainly because the graph answers too often when nothing held. The
+extraction step, not the graph read, is the limit (the gold graph reaches 98.2 EM).
+
+The development tuning sample (300 seeded dev questions over their own 244 pages) is in [docs/dev-results.md](docs/dev-results.md).
+Tuning stopped when the gains flattened; the test split was run once and no code was changed after looking at its output.
 
 ## Run it
 
@@ -216,6 +239,12 @@ make demo                       # http://localhost:8000
 hydrachron ask "Which position did Crispin Blunt hold in Feb 2011?"
 hydrachron cotenure "Port F.C" "between Jan 1987 and Dec 1988"
 ```
+
+**Time and cost of `make eval` from scratch** (8 CPU cores, OpenRouter, `OPENROUTER_API_KEY` is the only key needed; the
+embedder and reranker are local): about 30 minutes to embed the 20,557 passages, about 40 minutes of graph extraction at
+concurrency 48, then answering. Hybrid RAG's CPU retrieval adds roughly 1.5 hours on the full split. Total LLM spend for
+vector, HydraChron and the graph build is about $1.5. `make eval-quick` (dev sample) takes about 25 minutes cold and costs
+about $0.35. `python -m tenure.llm` prints the running spend and `python -m tenure.llm --resync` rebuilds it from the cache.
 
 All LLM calls are cached in `.cache/llm.sqlite` with their original token counts, cost and latency. Shipping that
 file makes `make eval` reproduce every number without an API key. `make hydradb` starts a local HydraDB node (graph-node
