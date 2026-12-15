@@ -2,7 +2,7 @@
 
 Every system (baselines, the graph's extraction, question parsing and fallback) calls ``complete``. Calls are cached
 by (model, messages, temperature, json flag), so ``make eval`` reruns from the cache bit for bit and costs nothing;
-the cache stores each call's original token usage, dollar cost (litellm's price table) and latency, and reports
+the cache stores each call's original token usage, dollar cost (as reported by OpenRouter, else tokens times the price in configs/default.yaml) and latency, and reports
 replay those. Delete ``.cache/llm.sqlite`` (``make clean-cache``) to pay for fresh calls.
 """
 
@@ -20,7 +20,10 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-CACHE_PATH = Path(os.environ.get("TENURE_CACHE", Path(__file__).resolve().parent.parent / ".cache")) / "llm.sqlite"
+CACHE_DIR = Path(os.environ.get("TENURE_CACHE", Path(__file__).resolve().parent.parent / ".cache"))
+CACHE_PATH = CACHE_DIR / "llm.sqlite"
+SPEND_PATH = CACHE_DIR / "spend.json"
+CONFIG_PATH = Path(__file__).resolve().parent.parent / "configs" / "default.yaml"
 
 
 @dataclass
@@ -86,6 +89,104 @@ class _Cache:
             self._db.commit()
 
 
+class SpendLimitExceeded(RuntimeError):
+    """Raised before a call that could push total spend over MAX_SPEND_USD. Never swallowed by the eval loop."""
+
+
+def max_spend() -> float:
+    return float(os.environ.get("MAX_SPEND_USD", "1.8"))
+
+
+def _price(model: str) -> tuple[float, float]:
+    """(prompt, completion) USD per token from configs/default.yaml; a pessimistic default for unknown models."""
+    import yaml
+
+    try:
+        table = yaml.safe_load(CONFIG_PATH.read_text()).get("prices", {})
+    except Exception:
+        table = {}
+    p = table.get(model.removeprefix("openrouter/"))
+    return (p["prompt"] / 1e6, p["completion"] / 1e6) if p else (1.0 / 1e6, 4.0 / 1e6)
+
+
+class _Spend:
+    """Running dollar total persisted in .cache/spend.json, shared by every process that uses this cache directory.
+
+    ``reserve`` books a pessimistic cost for a call before it goes out (so concurrent calls cannot jointly overshoot)
+    and ``settle`` replaces the booking with the cost the provider reported. Cached replies never touch it."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self._lock = threading.Lock()
+        self._inflight = 0.0
+        self.session = 0.0
+        self.session_calls = 0
+
+    def total(self) -> float:
+        try:
+            return float(json.loads(self.path.read_text()).get("total_usd", 0.0))
+        except Exception:
+            return 0.0
+
+    def _write(self, total: float, calls_delta: int = 0) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            calls = int(json.loads(self.path.read_text()).get("calls", 0))
+        except Exception:
+            calls = 0
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"total_usd": round(total, 6), "calls": calls + calls_delta, "cap_usd": max_spend()}, indent=1))
+        tmp.replace(self.path)
+
+    def reserve(self, est: float) -> None:
+        with self._lock:
+            if self.total() + self._inflight + est > max_spend():
+                raise SpendLimitExceeded(
+                    f"spend ${self.total():.4f} (+${self._inflight + est:.4f} in flight and next call) would exceed "
+                    f"MAX_SPEND_USD=${max_spend():.2f}; raise it or reuse the cache"
+                )
+            self._inflight += est
+
+    def settle(self, est: float, actual: float) -> None:
+        with self._lock:
+            self._inflight = max(0.0, self._inflight - est)
+            self._write(self.total() + actual, 1)
+            self.session += actual
+            self.session_calls += 1
+
+    def release(self, est: float) -> None:
+        with self._lock:
+            self._inflight = max(0.0, self._inflight - est)
+
+
+_spend = _Spend(SPEND_PATH)
+
+
+def spend_report(label: str = "") -> str:
+    return (
+        f"spend{' after ' + label if label else ''}: ${_spend.total():.4f} of ${max_spend():.2f} cap "
+        f"(this run ${_spend.session:.4f}, {_spend.session_calls} paid calls)"
+    )
+
+
+def _estimate_call(model: str, messages: list[dict], max_tokens: int, expected_out: int) -> float:
+    """Pessimistic cost of one call: prompt at ~3 characters per token, completion at the larger of the expected
+    reply length and a quarter of max_tokens."""
+    pin, pout = _price(model)
+    prompt_tokens = sum(len(m["content"]) for m in messages) / 3.0 + 20
+    return prompt_tokens * pin + max(expected_out, max_tokens // 4) * pout
+
+
+def _reported_cost(resp: Any, usage: Any, model: str, prompt_tokens: int, completion_tokens: int) -> float:
+    """OpenRouter's own per-call cost when the response carries it, else tokens times the configured price."""
+    for src in (usage, getattr(usage, "model_extra", None) or {}):
+        v = src.get("cost") if isinstance(src, dict) else getattr(src, "cost", None)
+        if isinstance(v, (int, float)) and v > 0:
+            return float(v)
+    pin, pout = _price(model)
+    return prompt_tokens * pin + completion_tokens * pout
+
+
 _cache: _Cache | None = None
 _gates: dict[str, asyncio.Semaphore] = {}
 
@@ -125,17 +226,23 @@ async def complete(
 
     litellm.suppress_debug_info = True
     kwargs: dict[str, Any] = {"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens}
+    if model.startswith("openrouter/"):
+        kwargs["extra_body"] = {"usage": {"include": True}}  # OpenRouter then reports the dollar cost of each call
     if json_mode:
         kwargs["response_format"] = {"type": "json_object"}
     delay = 2.0
+    est = _estimate_call(model, messages, max_tokens, expected_out=300)
     async with _gate(model):
         for attempt in range(retries + 1):
+            _spend.reserve(est)
             try:
                 t0 = time.perf_counter()
                 resp = await litellm.acompletion(**kwargs)
                 latency = time.perf_counter() - t0
                 break
-            except Exception as exc:  # rate limits, timeouts, transient 5xx; bad keys and bad requests fail at once
+            except Exception as exc:
+                _spend.release(est)
+                # rate limits, timeouts, transient 5xx are retried; bad keys and bad requests fail at once
                 fatal = any(k in type(exc).__name__ for k in ("Authentication", "BadRequest", "NotFound", "Permission"))
                 fatal = fatal or any(k in str(exc).lower() for k in ("missing credentials", "api key", "api_key"))
                 if attempt == retries or fatal:
@@ -145,17 +252,11 @@ async def complete(
                 last = exc  # noqa: F841
     text = resp.choices[0].message.content or ""
     u = getattr(resp, "usage", None)
-    try:
-        cost = float(litellm.completion_cost(completion_response=resp))
-    except Exception:
-        cost = 0.0
-    usage = Usage(
-        calls=1,
-        prompt_tokens=int(getattr(u, "prompt_tokens", 0) or 0),
-        completion_tokens=int(getattr(u, "completion_tokens", 0) or 0),
-        cost_usd=cost,
-        latency_s=latency,
-    )
+    ptok = int(getattr(u, "prompt_tokens", 0) or 0)
+    ctok = int(getattr(u, "completion_tokens", 0) or 0)
+    cost = _reported_cost(resp, u, model, ptok, ctok)
+    _spend.settle(est, cost)
+    usage = Usage(calls=1, prompt_tokens=ptok, completion_tokens=ctok, cost_usd=cost, latency_s=latency)
     _get_cache().put(key, {"text": text, "usage": usage.as_dict()})
     return Reply(text, usage)
 

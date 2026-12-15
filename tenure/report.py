@@ -40,6 +40,7 @@ def summarise(preds: list[dict], ingest: dict | None = None) -> dict[str, Any]:
     cost = [p["usage"]["cost_usd"] for p in preds]
     lat = [p["latency_s"] for p in preds]
     ingest_cost = (ingest or {}).get("cost_usd", 0.0)
+    ingest_n = (ingest or {}).get("amortized_over") or n
     routes: dict[str, int] = defaultdict(int)
     for p in preds:
         routes[p.get("route") or "?"] += 1
@@ -54,7 +55,7 @@ def summarise(preds: list[dict], ingest: dict | None = None) -> dict[str, Any]:
         "abstain_precision": 100 * sum(1 for p in abstained if p["unanswerable"]) / max(1, len(abstained)),
         "query_cost_per_q": sum(cost) / n,
         "ingest_cost": ingest_cost,
-        "total_cost_per_q": (sum(cost) + ingest_cost) / n,
+        "total_cost_per_q": sum(cost) / n + ingest_cost / ingest_n,
         "tokens_per_q": sum(p["usage"]["prompt_tokens"] + p["usage"]["completion_tokens"] for p in preds) / n,
         "llm_calls_per_q": sum(p["usage"]["calls"] for p in preds) / n,
         "latency_p50": percentile(lat, 0.5),

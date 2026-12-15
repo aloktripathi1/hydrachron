@@ -93,8 +93,28 @@ def _paragraphs(raw) -> list[dict]:
     return raw
 
 
-def load_split(split: str, limit: int | None = None) -> tuple[list[Question], dict[str, Page]]:
-    """Questions of a split and the pooled corpus of every page those questions come from."""
+SUBSET_DIR = Path(__file__).resolve().parent.parent / "subsets"
+
+
+def sample_ids(split: str, n: int, seed: int) -> list[str]:
+    """A seeded random sample of question ids, in file order. Drawn from ids alone: no answers or errors are read."""
+    import random
+
+    ids = [row["idx"] for row in _read_jsonl(DATA_DIR / SPLITS[split])]
+    return sorted(random.Random(seed).sample(ids, n), key=ids.index)
+
+
+def load_ids(path: str | Path) -> list[str]:
+    return [line.strip() for line in Path(path).read_text().splitlines() if line.strip() and not line.startswith("#")]
+
+
+def load_split(
+    split: str, limit: int | None = None, ids: list[str] | None = None, corpus: str = "split"
+) -> tuple[list[Question], dict[str, Page]]:
+    """Questions of a split and the corpus they are answered over.
+
+    ``corpus="split"`` pools every page of the split (the benchmark setting). ``corpus="questions"`` pools only the
+    pages behind the selected questions: a smaller, easier corpus used for cheap tuning on dev, never for reporting."""
     rows = _read_jsonl(DATA_DIR / SPLITS[split])
     questions: list[Question] = []
     pages: dict[str, Page] = OrderedDict()
@@ -108,8 +128,14 @@ def load_split(split: str, limit: int | None = None) -> tuple[list[Question], di
             for i, para in enumerate(paras):
                 page.passages.append(Passage(f"{page_id}#p{i}", page_id, page.title, para.get("title", title), para["text"]))
             pages[page_id] = page
+    if ids is not None:
+        keep = set(ids)
+        questions = [q for q in questions if q.qid in keep]
     if limit is not None:
         questions = questions[:limit]
+    if corpus == "questions":
+        used = {q.page_id for q in questions}
+        pages = OrderedDict((k, v) for k, v in pages.items() if k in used)
     return questions, pages
 
 

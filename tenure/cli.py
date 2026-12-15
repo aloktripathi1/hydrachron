@@ -19,8 +19,9 @@ from pathlib import Path
 import yaml
 from dotenv import load_dotenv
 
+from . import llm
 from .base import Prediction
-from .data import Question, all_passages, load_split
+from .data import SUBSET_DIR, Question, all_passages, load_ids, load_split, sample_ids
 from .scoring import is_unanswerable, score_one
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,6 +45,8 @@ async def run_system(name: str, system, questions: list[Question], out: Path, co
         async with gate:
             try:
                 pred: Prediction = await system.answer(q)
+            except llm.SpendLimitExceeded:
+                raise  # the budget is a hard stop, not a wrong answer
             except Exception as exc:  # a failed question scores 0 and is reported, never silently dropped
                 pred = Prediction(q.qid, "", route="error", explanation=f"{type(exc).__name__}: {exc}")
         em, f1 = score_one(pred.answer, q.targets)
@@ -62,6 +65,7 @@ async def run_system(name: str, system, questions: list[Question], out: Path, co
     errors = sum(1 for r in rows if r["route"] == "error")
     em = 100 * sum(r["em"] for r in rows) / max(1, len(rows))
     print(f"{name}: EM {em:.1f} on {len(rows)} questions" + (f" ({errors} errors)" if errors else ""), file=sys.stderr)
+    print(llm.spend_report(name), file=sys.stderr)
     return rows
 
 
@@ -70,11 +74,19 @@ async def evaluate(args: argparse.Namespace) -> None:
 
     cfg = load_config(args.config, {"llm": args.llm, "store": args.store, "parser": args.parser})
     systems = [s.strip() for s in args.systems.split(",") if s.strip()]
-    questions, pages = load_split(args.split, args.limit)
-    if args.limit:  # keep the corpus pooled over the full split: retrieval stays as hard as in the full run
-        pass
-    out_dir = ROOT / "results" / (args.split if not args.limit else f"{args.split}-{args.limit}")
+    n_full = len(load_split(args.split)[0])  # the graph is built once per split, so its cost spreads over every question
+    ids = load_ids(args.ids_file) if args.ids_file else None
+    questions, pages = load_split(args.split, args.limit, ids=ids, corpus=args.corpus)
+    # a subset keeps the corpus pooled over the full split unless --corpus questions: retrieval stays as hard as in
+    # the full run
+    tag = Path(args.ids_file).stem if args.ids_file else (f"{args.split}-{args.limit}" if args.limit else args.split)
+    if args.corpus == "questions":
+        tag += "-small"
+    out_dir = ROOT / "results" / tag
     out_dir.mkdir(parents=True, exist_ok=True)
+    # the graph depends on the corpus only, so every subset of a split's full corpus shares one build
+    graph_tag = tag if args.corpus == "questions" else args.split
+    build_dir = ROOT / "results" / graph_tag
     ingest: dict[str, dict] = {}
     print(f"{args.split}: {len(questions)} questions, {len(pages)} pages pooled", file=sys.stderr)
 
@@ -105,12 +117,13 @@ async def evaluate(args: argparse.Namespace) -> None:
             todo = [s for s in graph_systems if (s == "graph_oracle") == oracle]
             if not todo:
                 continue
-            ns = f"timeqa-{args.split}" + ("-oracle" if oracle else "")
+            ns = f"timeqa-{graph_tag}" + ("-oracle" if oracle else "")
             manifest = await build(
                 pages, store=cfg["store"], namespace=ns, model=cfg["extract_llm"], oracle_split=args.split if oracle else None,
-                out_dir=out_dir, rebuild=args.rebuild, concurrency=cfg["concurrency"],
+                out_dir=build_dir, rebuild=args.rebuild, concurrency=cfg["concurrency"],
             )
             print(f"graph {ns}: {json.dumps(manifest['counts'])}", file=sys.stderr)
+            print(llm.spend_report("graph build"), file=sys.stderr)
             async with SelfGraph(store=open_store(cfg["store"], ns), namespace=ns, schema=schema()) as graph:
                 for s in todo:
                     qa = GraphQA(
@@ -121,7 +134,7 @@ async def evaluate(args: argparse.Namespace) -> None:
                         k=cfg["k"],
                     )
                     await run_system(s, qa, questions, out_dir / f"{s}.jsonl", cfg["concurrency"])
-                    ingest[s] = {"cost_usd": (manifest.get("extraction_usage") or {}).get("cost_usd", 0.0)}
+                    ingest[s] = {"cost_usd": (manifest.get("extraction_usage") or {}).get("cost_usd", 0.0), "amortized_over": n_full}
 
     prev = out_dir / "ingest.json"
     merged = {**(json.loads(prev.read_text()) if prev.exists() else {}), **ingest}
@@ -188,7 +201,14 @@ def main(argv: list[str] | None = None) -> None:
     ev = sub.choices["eval"]
     ev.add_argument("--systems", default="vector,hybrid,vector_entity,gold_page,graph,graph_oracle")
     ev.add_argument("--limit", type=int)
+    ev.add_argument("--ids-file", help="question ids to answer, one per line (see subsets/)")
+    ev.add_argument("--corpus", choices=["split", "questions"], default="split")
     ev.add_argument("--rebuild", action="store_true")
+    ss = sub.add_parser("subsample", help="write a seeded random sample of question ids to subsets/")
+    ss.add_argument("--split", default="test")
+    ss.add_argument("--n", type=int, required=True)
+    ss.add_argument("--seed", type=int, default=0)
+    ss.add_argument("--out")
     ct = sub.add_parser("cotenure")
     ct.add_argument("entity")
     ct.add_argument("when", help='e.g. "between Jan 1990 and Dec 1995"')
@@ -200,6 +220,13 @@ def main(argv: list[str] | None = None) -> None:
     ak.add_argument("question")
     ak.add_argument("--oracle", action="store_true")
     args = p.parse_args(argv)
+    if args.cmd == "subsample":
+        ids = sample_ids(args.split, args.n, args.seed)
+        out = Path(args.out or SUBSET_DIR / f"{args.split}{args.n}.txt")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(f"# {len(ids)} {args.split} question ids, random.Random({args.seed}).sample, drawn from ids only\n" + "\n".join(ids) + "\n")
+        print(f"wrote {len(ids)} ids to {out}")
+        return
     asyncio.run({"eval": evaluate, "ask": ask, "cotenure": cotenure}[args.cmd](args))
 
 

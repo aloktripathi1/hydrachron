@@ -8,8 +8,8 @@ from .ontology import catalog
 
 ANSWER_SYSTEM = (
     "You answer time-sensitive factual questions using only the provided context.\n"
-    "Think step by step: find every fact about the subject in the context, work out the time span each fact held, "
-    "and check which ones overlap the time asked about. 'Between A and B' means at some point in that range; "
+    "Reason briefly (at most five short lines): find the facts about the subject, the time span each held, and which "
+    "overlap the time asked about. 'Between A and B' means at some point in that range; "
     "'before X' means at some point before X; 'after X' means at some point after X.\n"
     "The answer is a short name copied from the context (a team, position, person, organization or place), "
     "not a sentence. If several answers hold at that time, give the one best supported.\n"
@@ -38,7 +38,7 @@ PARSE_SYSTEM = (
     '  "subject": the entity the question is about, as named in the question, without descriptors '
     '(e.g. "German physicist Sabine Hossenfelder" -> "Sabine Hossenfelder"),\n'
     '  "relations": the one to three most likely relation types from the list below, best first.\n'
-    "Relation types:\n" + catalog()
+    "Relation types:\n" + catalog(short=True)
 )
 
 PARSE_USER = "Question: {question}"

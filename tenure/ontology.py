@@ -87,8 +87,10 @@ BY_PID = {r.pid: r for r in RELATIONS}
 NAMES = [r.name for r in RELATIONS]
 
 
-def catalog() -> str:
-    """One line per relation type, for prompts."""
+def catalog(short: bool = False) -> str:
+    """One line per relation type, for prompts. ``short`` drops the subject/object types (the parser does not need them)."""
+    if short:
+        return "\n".join(f"- {r.name}: {r.description}" for r in RELATIONS)
     return "\n".join(f"- {r.name}: {r.description} ({r.subject} -> {r.obj})" for r in RELATIONS)
 
 
