@@ -1,5 +1,8 @@
 {
   "graph_oracle": {
     "cost_usd": 0.0
+  },
+  "vector": {
+    "cost_usd": 0.0
   }
 }

@@ -1,5 +1,27 @@
 {
   "summary": {
+    "vector": {
+      "n": 3078,
+      "em": 47.10851202079272,
+      "em_ci": [
+        45.35412605588044,
+        48.862897985705004
+      ],
+      "f1": 54.96740076023176,
+      "em_answerable": 48.64140834290088,
+      "abstain_recall": 38.494623655913976,
+      "abstain_precision": 34.03041825095057,
+      "query_cost_per_q": 9.561936159844054e-05,
+      "ingest_cost": 0.0,
+      "total_cost_per_q": 9.561936159844054e-05,
+      "tokens_per_q": 970.0464587394412,
+      "llm_calls_per_q": 1.0,
+      "latency_p50": 3.0149311945006048,
+      "latency_p95": 7.9808773771002945,
+      "routes": {
+        "rag": 3078
+      }
+    },
     "graph_oracle": {
       "n": 3078,
       "em": 98.21312540610786,
@@ -26,6 +48,69 @@
     }
   },
   "slices": {
+    "vector": {
+      "time": {
+        "between": 49.8,
+        "in": 46.5,
+        "after": 46.4,
+        "before": 36.1,
+        "decade": 50.3
+      },
+      "relation": {
+        "other": 48.3,
+        "MEMBER_OF_TEAM": 51.2,
+        "kyc": 45.7,
+        "SPOUSE": 78.0,
+        "EDUCATED_AT": 40.9,
+        "HELD_POSITION": 35.2,
+        "HEAD_COACH": 57.4,
+        "RECTOR": 60.0,
+        "EMPLOYED_BY": 46.2,
+        "OFFICIAL_NAME": 40.9,
+        "COUNTRY": 36.0,
+        "OPERATED_BY": 38.7,
+        "MEMBER_OF_PARTY": 35.3,
+        "OWNED_BY": 41.8,
+        "MEMBER_OF": 60.2,
+        "AFFILIATION": 18.2,
+        "DIRECTED_BY": 59.3,
+        "PARENT_ORGANIZATION": 53.3,
+        "CITIZENSHIP": 21.4,
+        "CHAIRED_BY": 69.3,
+        "WORK_LOCATION": 31.9,
+        "AWARD": 50.0,
+        "BROADCASTER": 60.0,
+        "HERITAGE_DESIGNATION": 53.3,
+        "CHESS_TITLE": 52.9,
+        "SPORT": 60.0,
+        "OCCUPANT": 58.3,
+        "MANUFACTURER": 36.4,
+        "PRESENTER": 70.0,
+        "CAPITAL_OF": 57.1,
+        "RECORD_LABEL": 66.7,
+        "CEO": 33.3,
+        "OCCUPATION": 35.0,
+        "RESIDENCE": 60.0,
+        "COMMANDED_BY": 63.6,
+        "MILITARY_RANK": 61.5,
+        "LOCATED_IN": 85.7,
+        "TERMINUS": 9.1,
+        "LEAGUE": 50.0,
+        "COACH_OF": 58.8,
+        "PUBLISHER": 57.1,
+        "HEAD_OF_GOVERNMENT": 40.9,
+        "REPLACED": 50.0,
+        "SIGNIFICANT_EVENT": 33.3,
+        "HEAD_OF_STATE": 66.7,
+        "ITEM_OPERATED": 13.3,
+        "HEADQUARTERS": 21.4,
+        "USE": 33.3,
+        "COUNTRY_OF_REGISTRY": 16.7,
+        "CAPITAL": 40.0,
+        "HOME_VENUE": 33.3,
+        "NOTABLE_WORK": 16.7
+      }
+    },
     "graph_oracle": {
       "time": {
         "between": 99.3,

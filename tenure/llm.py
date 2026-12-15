@@ -9,6 +9,8 @@ replay those. Delete ``.cache/llm.sqlite`` (``make clean-cache``) to pay for fre
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -112,8 +114,10 @@ def _price(model: str) -> tuple[float, float]:
 class _Spend:
     """Running dollar total persisted in .cache/spend.json, shared by every process that uses this cache directory.
 
-    ``reserve`` books a pessimistic cost for a call before it goes out (so concurrent calls cannot jointly overshoot)
-    and ``settle`` replaces the booking with the cost the provider reported. Cached replies never touch it."""
+    Reads and writes happen under an exclusive file lock, so several eval processes cannot clobber each other.
+    ``reserve`` books a pessimistic cost for a call before it goes out (so concurrent calls in this process cannot
+    jointly overshoot) and ``settle`` replaces the booking with the cost the provider reported. Cached replies never
+    touch it. ``resync`` rebuilds the total from the cache, which holds the cost of every paid call."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -122,24 +126,33 @@ class _Spend:
         self.session = 0.0
         self.session_calls = 0
 
-    def total(self) -> float:
+    @contextlib.contextmanager
+    def _file_lock(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.path.with_suffix(".lock"), "w") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fh, fcntl.LOCK_UN)
+
+    def _read(self) -> dict:
         try:
-            return float(json.loads(self.path.read_text()).get("total_usd", 0.0))
+            return json.loads(self.path.read_text())
         except Exception:
-            return 0.0
+            return {}
+
+    def total(self) -> float:
+        return float(self._read().get("total_usd", 0.0))
 
     def _write(self, total: float, calls_delta: int = 0) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            calls = int(json.loads(self.path.read_text()).get("calls", 0))
-        except Exception:
-            calls = 0
-        tmp = self.path.with_suffix(".tmp")
+        calls = int(self._read().get("calls", 0))
+        tmp = self.path.with_suffix(f".{os.getpid()}.tmp")
         tmp.write_text(json.dumps({"total_usd": round(total, 6), "calls": calls + calls_delta, "cap_usd": max_spend()}, indent=1))
         tmp.replace(self.path)
 
     def reserve(self, est: float) -> None:
-        with self._lock:
+        with self._lock, self._file_lock():
             if self.total() + self._inflight + est > max_spend():
                 raise SpendLimitExceeded(
                     f"spend ${self.total():.4f} (+${self._inflight + est:.4f} in flight and next call) would exceed "
@@ -148,7 +161,7 @@ class _Spend:
             self._inflight += est
 
     def settle(self, est: float, actual: float) -> None:
-        with self._lock:
+        with self._lock, self._file_lock():
             self._inflight = max(0.0, self._inflight - est)
             self._write(self.total() + actual, 1)
             self.session += actual
@@ -157,6 +170,19 @@ class _Spend:
     def release(self, est: float) -> None:
         with self._lock:
             self._inflight = max(0.0, self._inflight - est)
+
+    def resync(self, cache_path: Path) -> float:
+        """Set the total to the sum of the costs recorded in the call cache (every cached reply was paid for once)."""
+        db = sqlite3.connect(str(cache_path))
+        total, calls = 0.0, 0
+        for (reply,) in db.execute("SELECT reply FROM calls"):
+            total += float(json.loads(reply)["usage"].get("cost_usd", 0.0))
+            calls += 1
+        with self._file_lock():
+            tmp = self.path.with_suffix(f".{os.getpid()}.tmp")
+            tmp.write_text(json.dumps({"total_usd": round(total, 6), "calls": calls, "cap_usd": max_spend()}, indent=1))
+            tmp.replace(self.path)
+        return total
 
 
 _spend = _Spend(SPEND_PATH)
@@ -266,3 +292,12 @@ def register_fake(model: str, system: str, user: str, text: str, *, json_mode: b
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     key = hashlib.sha256(json.dumps([model, messages, 0.0, json_mode, max_tokens]).encode()).hexdigest()
     _get_cache().put(key, {"text": text, "usage": Usage(calls=1).as_dict()})
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--resync"]:
+        print(f"spend resynced from the cache: ${_spend.resync(CACHE_PATH):.4f}")
+    else:
+        print(spend_report())
