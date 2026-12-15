@@ -2,5 +2,7 @@ services:
   - type: web
     name: hydrachron
     runtime: docker
+    dockerfilePath: ./Dockerfile
     plan: free
+    autoDeploy: true
     healthCheckPath: /healthz
