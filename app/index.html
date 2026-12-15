@@ -4,64 +4,125 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HydraChron: every head remembers when</title>
+<meta name="description" content="Ask who held what, and when. A temporal knowledge graph that answers with the path and the source quote, and says so when nothing held.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232a5bd7'/%3E%3Cpath d='M8 22V10m8 12V10m8 12V10' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
-:root{--bg:#fbfbfa;--card:#fff;--ink:#1c1c1e;--muted:#6b6b70;--line:#e6e6e3;--ok:#1f7a4d;--bad:#b3261e;--accent:#2a5bd7;--win:rgba(42,91,215,.12);--bar:#c9cdd6}
-@media (prefers-color-scheme:dark){:root{--bg:#141416;--card:#1c1c1f;--ink:#ececee;--muted:#9a9aa0;--line:#2c2c30;--win:rgba(120,160,255,.18);--bar:#3a3d46;--accent:#7aa2ff;--ok:#5fcf97;--bad:#ff8a80}}
+:root{
+  --bg:#f6f7f9;--card:#ffffff;--ink:#14161a;--muted:#646b78;--line:#e3e6eb;--soft:#eef1f6;
+  --accent:#2a5bd7;--accent-ink:#ffffff;--win:rgba(42,91,215,.13);--bar:#c7ccd6;
+  --ok:#17794a;--bad:#b3261e;--shadow:0 1px 2px rgba(20,22,26,.05),0 6px 24px rgba(20,22,26,.06);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f1115;--card:#171a20;--ink:#eceef2;--muted:#9aa1ae;--line:#272b34;--soft:#1e222a;
+  --accent:#7aa2ff;--accent-ink:#0b1020;--win:rgba(122,162,255,.18);--bar:#3a404c;
+  --ok:#5fcf97;--bad:#ff8a80;--shadow:0 1px 2px rgba(0,0,0,.3),0 8px 28px rgba(0,0,0,.35);color-scheme:dark;}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,Segoe UI,Inter,sans-serif}
-main{max-width:920px;margin:0 auto;padding:28px 18px 80px}
-h1{font-size:28px;margin:0}.tag{color:var(--muted);margin:2px 0 20px}
-nav{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
-nav button{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 14px;border-radius:99px;cursor:pointer;font:inherit}
-nav button[aria-selected=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:12px 0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Inter,Roboto,sans-serif}
+.wrap{max-width:960px;margin:0 auto;padding:0 20px}
+header{padding:34px 0 18px}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:38px;height:38px;border-radius:10px;background:var(--accent);display:grid;place-items:center;flex:none}
+h1{font-size:26px;letter-spacing:-.02em;margin:0;line-height:1.1}
+.tag{color:var(--muted);margin:2px 0 0;font-size:14px}
+.lead{font-size:17px;max-width:62ch;margin:18px 0 0;color:var(--ink)}
+.lead b{font-weight:650}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:20px 0 4px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px;color:var(--muted)}
+.step b{display:block;color:var(--ink);font-size:14px;margin-bottom:2px}
+nav{display:inline-flex;gap:4px;background:var(--soft);border:1px solid var(--line);padding:4px;border-radius:12px;margin:22px 0 12px;flex-wrap:wrap}
+nav button{border:0;background:transparent;color:var(--muted);padding:8px 16px;border-radius:9px;cursor:pointer;font:inherit;font-weight:560}
+nav button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(20,22,26,.12)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+.hint{color:var(--muted);font-size:13px;margin:0 0 12px}
 form{display:flex;gap:8px;flex-wrap:wrap}
-input,select{font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-width:0}
-input.grow{flex:1 1 280px}
-button.go{font:inherit;padding:9px 16px;border:0;border-radius:8px;background:var(--accent);color:#fff;cursor:pointer}
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
-.chips button{font:inherit;font-size:13px;border:1px solid var(--line);background:transparent;color:var(--muted);padding:3px 10px;border-radius:99px;cursor:pointer;text-align:left}
-.ans{font-size:20px;font-weight:600;margin:0 0 4px}.none{color:var(--bad)}
-.pill{display:inline-block;font-size:12px;padding:1px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted);margin-right:6px}
-.path{font-family:ui-monospace,Menlo,monospace;font-size:13px;color:var(--muted);word-break:break-word;margin:8px 0}
-.path b{color:var(--ink);font-weight:600}
-.quote{margin-top:10px;padding:8px 12px;border-left:3px solid var(--accent);background:var(--win);font-size:14px}
+input,select{font:inherit;padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-width:0;outline:none}
+input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--win)}
+input.grow{flex:1 1 260px}
+button.go{font:inherit;font-weight:600;padding:11px 20px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
+button.go:hover{filter:brightness(1.07)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.chips span{font-size:12px;color:var(--muted);align-self:center;margin-right:2px}
+.chips button{font:inherit;font-size:12.5px;border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:4px 11px;border-radius:99px;cursor:pointer;text-align:left}
+.chips button:hover{border-color:var(--accent)}
+#out{margin-top:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:var(--shadow);animation:in .25s ease}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.eyebrow{font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:650}
+.ans{font-size:28px;font-weight:700;letter-spacing:-.02em;margin:2px 0 10px;line-height:1.15}
+.ans.none{color:var(--bad)}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.pill{font-size:12px;padding:2px 10px;border-radius:99px;background:var(--soft);border:1px solid var(--line);color:var(--muted)}
+.pill.strong{color:var(--ink);font-weight:600}
+.sec{margin-top:18px}
+.path{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13.5px;margin-top:8px}
+.node{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-weight:600}
+.edge{color:var(--accent);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;white-space:nowrap}
 .muted{color:var(--muted);font-size:13px}
-svg{width:100%;height:auto;display:block;margin-top:8px}svg text{fill:var(--muted);font-size:11px}svg text.lab{fill:var(--ink)}
-table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
-.wrap{overflow-x:auto}
-footer{margin-top:30px;color:var(--muted);font-size:12px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:12px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+svg{width:100%;height:auto;display:block;margin-top:8px}
+svg text{fill:var(--muted);font-size:11px}svg text.lab{fill:var(--ink);font-size:11.5px}
+.quote{margin-top:6px;padding:12px 14px;border-left:3px solid var(--accent);background:var(--win);border-radius:0 10px 10px 0;font-size:14px}
+.quote small{display:block;color:var(--muted);margin-top:4px;font-size:12px}
+.wrapt{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+td{padding:9px 8px;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+.loading{display:flex;align-items:center;gap:10px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--accent);animation:p 1s infinite ease-in-out}
+@keyframes p{50%{opacity:.25}}
+footer{margin:34px 0 50px;color:var(--muted);font-size:12.5px;line-height:1.6;border-top:1px solid var(--line);padding-top:16px}
+footer a{color:inherit}
 [hidden]{display:none!important}
+@media (max-width:640px){.steps{grid-template-columns:1fr}.ans{font-size:23px}.wrap{padding:0 16px}header{padding-top:22px}}
 </style>
 </head>
 <body>
-<main>
-<h1>HydraChron</h1>
-<p class="tag">Every head remembers when. Ask who held what, and when.</p>
-<nav role="tablist">
+<div class="wrap">
+<header>
+  <div class="brand">
+    <div class="logo" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M6 18V8m6 10V6m6 12V8"/></svg></div>
+    <div><h1>HydraChron</h1><p class="tag">Every head remembers when</p></div>
+  </div>
+  <p class="lead">Ask <b>who held what, and when</b>. Every answer comes with the stint it was read from, a timeline, and the sentence that backs it up. If nothing held at that time, it tells you.</p>
+  <div class="steps">
+    <div class="step"><b>1. Ask</b>A person, team or organization, plus a date or a window.</div>
+    <div class="step"><b>2. Read the graph</b>Each fact is stored with the dates it held, so the lookup is a range query.</div>
+    <div class="step"><b>3. See the proof</b>The path, the matching stint on a timeline, and the source quote.</div>
+  </div>
+</header>
+
+<nav role="tablist" aria-label="Modes">
   <button role="tab" aria-selected="true" data-tab="ask">Ask</button>
   <button role="tab" aria-selected="false" data-tab="kyc">KYC mode</button>
   <button role="tab" aria-selected="false" data-tab="co">Co-tenure</button>
 </nav>
 
-<section id="ask" class="pane">
-  <form id="f-ask"><input class="grow" id="q" placeholder="Which team did Attaphol Buspakom play for between Apr 1987 and Nov 1988?" autocomplete="off"><button class="go">Ask</button></form>
-  <div class="chips" id="ex-ask"></div>
-</section>
-<section id="kyc" class="pane" hidden>
-  <p class="muted" style="margin-top:0">Was this person in the role, or who held it, on the date that matters for the deal?</p>
-  <form id="f-kyc"><select id="role"></select><input class="grow" id="who" placeholder="organization or person" autocomplete="off"><input id="when" placeholder="in Mar 2005" autocomplete="off"><button class="go">Check</button></form>
-  <div class="chips" id="ex-kyc"></div>
-</section>
-<section id="co" class="pane" hidden>
-  <p class="muted" style="margin-top:0">Everyone with a stint at an organization during a window, across every document in the graph.</p>
-  <form id="f-co"><input class="grow" id="org" placeholder="organization" autocomplete="off"><input id="cwhen" placeholder="between Jan 1987 and Dec 1988" autocomplete="off" style="flex:1 1 220px"><button class="go">Find</button></form>
-  <div class="chips" id="ex-co"></div>
-</section>
+<div class="panel">
+  <section id="ask" class="pane">
+    <p class="hint">Plain questions like "Which team did X play for between Apr 1987 and Nov 1988?"</p>
+    <form id="f-ask"><input class="grow" id="q" placeholder="Which position did Georges Pompidou hold in Jan 1966?" autocomplete="off" maxlength="300"><button class="go">Ask</button></form>
+    <div class="chips" id="ex-ask"><span>Try:</span></div>
+  </section>
+  <section id="kyc" class="pane" hidden>
+    <p class="hint">Who held the role on the date that matters for the deal, or which role did a person hold then.</p>
+    <form id="f-kyc"><select id="role" aria-label="Role"></select><input class="grow" id="who" placeholder="Organization or person" autocomplete="off" maxlength="200"><input id="when" placeholder="in Mar 2005" autocomplete="off" maxlength="80"><button class="go">Check</button></form>
+    <div class="chips" id="ex-kyc"><span>Try:</span></div>
+  </section>
+  <section id="co" class="pane" hidden>
+    <p class="hint">Everyone with a stint at an organization during a window, across every document in the graph.</p>
+    <form id="f-co"><input class="grow" id="org" placeholder="Organization or team" autocomplete="off" maxlength="200"><input id="cwhen" placeholder="between Jan 1987 and Dec 1988" autocomplete="off" style="flex:1 1 220px" maxlength="80"><button class="go">Find</button></form>
+    <div class="chips" id="ex-co"><span>Try:</span></div>
+  </section>
+</div>
 
-<div id="out"></div>
+<div id="out" aria-live="polite"></div>
 <footer id="foot"></footer>
-</main>
+</div>
+
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -74,64 +135,75 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
 });
 
 function timeline(rows, win) {
-  const pts = rows.flatMap(r => [r.start, r.end]).concat(win ? [win.start, win.end] : []).filter(v => v != null);
+  const pts = rows.flatMap(r => [r.start, r.end]).concat(win ? [win.start, win.end] : []).filter(v => v != null && v > 12 * 1100);
   if (!pts.length) return "";
-  let lo = Math.min(...pts) - 6, hi = Math.max(...pts) + 6;
-  const W = 860, L = 12, R = 12, rowH = 26, top = 8, H = top + rows.length * rowH + 28;
-  const x = t => L + (t - lo) / (hi - lo) * (W - L - R);
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="timeline of stints">`;
+  const lo = Math.min(...pts) - 6, hi = Math.max(...pts) + 6;
+  const W = 880, L = 12, R = 12, rowH = 28, top = 8, H = top + rows.length * rowH + 28;
+  const x = t => L + (Math.max(t, lo) - lo) / (hi - lo) * (W - L - R);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Timeline of stints">`;
   const step = Math.max(1, Math.ceil((yr(hi) - yr(lo)) / 10));
   for (let y = Math.ceil(yr(lo)); y <= yr(hi); y += step) {
     s += `<line x1="${x(y*12)}" x2="${x(y*12)}" y1="${top}" y2="${H-20}" stroke="var(--line)"/><text x="${x(y*12)}" y="${H-6}" text-anchor="middle">${y}</text>`;
   }
   if (win && (win.start != null || win.end != null)) {
     const a = win.start != null ? x(win.start) : L, b = win.end != null ? x(win.end) : W - R;
-    s += `<rect x="${a}" y="${top}" width="${Math.max(2, b - a)}" height="${H-20-top}" fill="var(--win)"/>`;
+    s += `<rect x="${a}" y="${top}" width="${Math.max(3, b - a)}" height="${H-20-top}" fill="var(--win)" stroke="var(--accent)" stroke-opacity=".35" stroke-dasharray="3 3"/>`;
   }
   rows.forEach((r, i) => {
-    const y = top + i * rowH, a = r.start != null ? x(r.start) : L, b = r.end != null ? x(r.end) : W - R;
-    s += `<rect x="${a}" y="${y+3}" width="${Math.max(3, b - a)}" height="16" rx="4" fill="${r.matched ? 'var(--accent)' : 'var(--bar)'}"/>`;
-    const label = esc(r.object.length > 44 ? r.object.slice(0, 43) + "…" : r.object);
-    const inside = b - a > 150;
-    s += `<text class="lab" x="${inside ? a + 6 : Math.min(b + 6, W - 160)}" y="${y+15}" ${inside && r.matched ? 'style="fill:#fff"' : ''}>${label}</text>`;
+    const y = top + i * rowH, a = r.start != null && r.start > 12 * 1100 ? x(r.start) : L, b = r.end != null ? x(r.end) : W - R;
+    const w = Math.max(4, b - a);
+    s += `<rect x="${a}" y="${y+3}" width="${w}" height="18" rx="5" fill="${r.matched ? 'var(--accent)' : 'var(--bar)'}"/>`;
+    const label = esc(r.object.length > 46 ? r.object.slice(0, 45) + "…" : r.object);
+    const inside = w > 170;
+    s += `<text class="lab" x="${inside ? a + 8 : Math.min(b + 6, W - 180)}" y="${y+16}" ${inside && r.matched ? 'style="fill:var(--accent-ink)"' : ''}>${label}</text>`;
   });
   return s + "</svg>";
 }
 
 function renderAnswer(d) {
   if (d.route === "unparsed" || d.route === "not_found") {
-    return `<div class="card"><p class="ans none">No answer</p><p class="muted">${esc(d.explanation)}</p></div>`;
+    return `<div class="card"><div class="eyebrow">Result</div><p class="ans none">No answer</p><p class="muted">${esc(d.explanation)}</p></div>`;
   }
   const abstain = d.route === "abstain";
-  let h = `<div class="card"><p class="ans ${abstain ? 'none' : ''}">${abstain ? "Nothing held then" : esc(d.answer)}</p>`;
-  h += `<span class="pill">${esc(d.subject.name)}</span><span class="pill">${esc(d.relation.type)}</span>`;
+  let h = `<div class="card"><div class="eyebrow">${abstain ? "No record at that time" : "Answer"}</div>`;
+  h += `<p class="ans ${abstain ? 'none' : ''}">${abstain ? "Nothing held then" : esc(d.answer)}</p>`;
+  h += `<div class="pills"><span class="pill strong">${esc(d.subject.name)}</span><span class="pill">${esc(d.relation.type)}</span>`;
   if (d.window) h += `<span class="pill">${esc(d.window.text)}</span>`;
-  if (abstain) h += `<p class="muted">${esc(d.relation.type)} stints are on record for ${esc(d.subject.name)}, and none overlaps the window. HydraChron says so instead of guessing.</p>`;
+  h += `</div>`;
+  if (abstain) h += `<p class="muted" style="margin:10px 0 0">${esc(d.relation.type)} stints are on record for ${esc(d.subject.name)}, and none overlaps the window. HydraChron says so instead of guessing.</p>`;
   const p = d.path;
-  h += `<div class="path"><b>${esc(p.subject)}</b> -${esc(p.relation)}${p.valid ? " " + esc(p.valid) : ""}&rarr; <b>${esc(p.object ?? "none in window")}</b>`
-     + (d.window ? ` &nbsp;|&nbsp; window [${esc(d.window.start_text)} to ${esc(d.window.end_text)})` : "") + `</div>`;
+  h += `<div class="sec"><div class="eyebrow">Path</div><div class="path"><span class="node">${esc(p.subject)}</span><span class="edge">${esc(p.relation)}${p.valid ? " " + esc(p.valid) : ""} &rarr;</span><span class="node">${esc(p.object ?? "none in window")}</span></div>`;
+  if (d.window) h += `<div class="muted" style="margin-top:6px">Window asked about: ${esc(d.window.start_text)} to ${esc(d.window.end_text)} (end excluded)</div>`;
   if (p.also_valid && p.also_valid.length) h += `<div class="muted">Also valid in the window: ${p.also_valid.map(esc).join(", ")}</div>`;
-  h += timeline(d.timeline || [], d.window);
-  if (d.quote && d.quote.text) h += `<div class="quote">&ldquo;${esc(d.quote.text)}&rdquo;<div class="muted">${esc(d.quote.title || "")} &middot; ${esc(d.quote.source || "")}</div></div>`;
+  h += `</div>`;
+  if ((d.timeline || []).length) {
+    h += `<div class="sec"><div class="eyebrow">Timeline of ${esc(d.relation.type)} for ${esc(d.subject.name)}</div>${timeline(d.timeline, d.window)}`
+      + `<div class="legend"><span><i style="background:var(--accent)"></i>matched stint</span><span><i style="background:var(--bar)"></i>other stints</span><span><i style="background:var(--win);border:1px dashed var(--accent)"></i>window asked</span></div></div>`;
+  }
+  if (d.quote && d.quote.text) h += `<div class="sec"><div class="eyebrow">Source</div><div class="quote">&ldquo;${esc(d.quote.text)}&rdquo;<small>${esc(d.quote.title || "")}${d.quote.source ? " &middot; " + esc(d.quote.source) : ""}</small></div></div>`;
   return h + "</div>";
 }
 
 function renderCo(d) {
-  let h = `<div class="card"><p class="ans">${d.count} connected ${d.count === 1 ? "party" : "parties"} at ${esc(d.organization)}</p><p class="muted">${esc(d.window || "any time")}</p>`;
+  let h = `<div class="card"><div class="eyebrow">Connected parties</div><p class="ans">${d.count} ${d.count === 1 ? "person" : "people"} at ${esc(d.organization)}</p><p class="muted">${esc(d.window || "any time")}</p>`;
   if (d.count) {
-    h += `<div class="wrap"><table><tr><th>Person</th><th>Relation</th><th>From</th><th>To</th></tr>` +
+    h += `<div class="wrapt"><table><tr><th>Person</th><th>Relation</th><th>From</th><th>To</th></tr>` +
       d.rows.map(r => `<tr><td>${esc(r.person)}</td><td>${esc(r.relation)}</td><td>${esc(r.start_text)}</td><td>${esc(r.end_text)}</td></tr>`).join("") + `</table></div>`;
-  }
+  } else h += `<p class="muted">Nobody in the graph has a stint there in that window.</p>`;
   return h + "</div>";
 }
 
 async function run(url, opts, render) {
-  $("#out").innerHTML = `<div class="card muted">Reading the graph…</div>`;
+  $("#out").innerHTML = `<div class="card loading"><span class="dot"></span>Reading the graph...</div>`;
   try {
     const r = await fetch(url, opts);
-    if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+    if (!r.ok) {
+      let msg = r.statusText;
+      try { const j = await r.json(); msg = typeof j.detail === "string" ? j.detail : "Check the input and try again."; } catch (_) {}
+      throw new Error(msg);
+    }
     $("#out").innerHTML = render(await r.json());
-  } catch (e) { $("#out").innerHTML = `<div class="card none">${esc(e.message)}</div>`; }
+  } catch (e) { $("#out").innerHTML = `<div class="card"><p class="ans none" style="font-size:18px">${esc(e.message)}</p></div>`; }
 }
 const ask = q => run("/api/ask", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({question: q})}, renderAnswer);
 const kyc = (who, role, when) => run(`/api/kyc?who=${encodeURIComponent(who)}&role=${role}&when=${encodeURIComponent(when)}`, {}, renderAnswer);
@@ -147,8 +219,8 @@ fetch("/api/meta").then(r => r.json()).then(m => {
   (m.examples.ask || []).forEach(q => chip("#ex-ask", q, () => { $("#q").value = q; ask(q); }));
   (m.examples.kyc || []).forEach(e => chip("#ex-kyc", `${e.role}: ${e.who} ${e.when}`, () => { $("#who").value = e.who; $("#role").value = e.role; $("#when").value = e.when; kyc(e.who, e.role, e.when); }));
   (m.examples.cotenure || []).forEach(e => chip("#ex-co", `${e.org} ${e.when}`, () => { $("#org").value = e.org; $("#cwhen").value = e.when; co(e.org, e.when); }));
-  const src = m.source === "gold" ? "the crowd-annotated TimeQA facts (a ceiling, not HydraChron's extraction)" : `facts extracted from Wikipedia by ${esc(m.model)}`;
-  $("#foot").textContent = `Graph: SelfGraph, embedded Kuzu snapshot of ${src}. No LLM runs in this demo. Data: TimeQA hard test pages (Wikipedia, CC BY-SA).`;
+  const src = m.source === "gold" ? "the crowd-annotated TimeQA facts" : `facts extracted from Wikipedia by ${esc(m.model)}`;
+  $("#foot").innerHTML = `Graph: SelfGraph, embedded Kuzu snapshot of ${src}. No LLM runs in this demo, so it reads question phrasings like the examples. Data: TimeQA hard test pages (Wikipedia, CC BY-SA). Code: <a href="https://github.com/aloktripathi1/hydrachron">github.com/aloktripathi1/hydrachron</a>.`;
 });
 </script>
 </body>
