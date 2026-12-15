@@ -1,0 +1,8 @@
+.venv
+.cache
+.git
+data
+results
+.hydradb
+__pycache__
+*.egg-info

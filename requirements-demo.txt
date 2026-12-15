@@ -1,0 +1,6 @@
+selfgraph[kuzu] @ git+https://github.com/hydra-db/selfgraph@935488f
+fastapi>=0.110
+uvicorn>=0.29
+pyyaml>=6.0
+rank-bm25>=0.2.2
+numpy>=1.26

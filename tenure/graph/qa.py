@@ -103,15 +103,22 @@ class GraphQA:
         time_reasoning: str = "graph",  # graph | llm (ablation: the LLM reads the timeline and does the dates)
         abstain: bool = True,
         k: int = 8,
+        fallback: bool = True,  # False: never call the LLM; a question the graph cannot answer is reported as such
+        rules_path: Path | None = None,
     ) -> None:
         self.graph, self.pages, self.model = graph, pages, model
-        self.parser, self.time_reasoning, self.abstain, self.k = parser, time_reasoning, abstain, k
-        self.rules = RulesParser()
+        self.parser, self.time_reasoning, self.abstain, self.k, self.fallback = parser, time_reasoning, abstain, k, fallback
+        self.rules = RulesParser(rules_path)
         self._page_bm25: dict[str, BM25Okapi] = {}
-        all_p = [p for page in pages.values() for p in page.passages]
-        self._all = all_p
-        self._all_bm25 = BM25Okapi([tokens(p.render()) for p in all_p])
+        self._all = [p for page in pages.values() for p in page.passages]
+        self._corpus_bm25: BM25Okapi | None = None
         self._gate = asyncio.Semaphore(8)
+
+    @property
+    def _all_bm25(self) -> BM25Okapi:
+        if self._corpus_bm25 is None:
+            self._corpus_bm25 = BM25Okapi([tokens(p.render()) for p in self._all])
+        return self._corpus_bm25
 
     # ---- parsing -------------------------------------------------------------------------------------------
 
@@ -121,6 +128,8 @@ class GraphQA:
             hit = self.rules.parse(question)
             if hit:
                 return Parsed(hit[0], hit[1], window)
+            if not self.fallback:  # offline mode: an unrecognised phrasing is reported, never sent to an LLM
+                return Parsed("", [], window)
         reply = await complete(self.model, PARSE_SYSTEM, PARSE_USER.format(question=question), json_mode=True, max_tokens=300)
         try:
             data = reply.json()
@@ -273,6 +282,10 @@ class GraphQA:
 
     async def _fallback(self, q, parsed, matches, usage, t0, why: str) -> Prediction:
         """Graph-routed RAG: read the resolved subject's own page; with no subject, BM25 over the corpus."""
+        if not self.fallback:
+            return Prediction(
+                q.qid, "", usage=usage, latency_s=time.perf_counter() - t0, route="no_match", explanation=why
+            )
         page_id = None
         for m in matches[:1]:
             ent = m.entity if hasattr(m, "entity") else m

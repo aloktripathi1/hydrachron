@@ -163,33 +163,21 @@ async def cotenure(args: argparse.Namespace) -> None:
     from selfgraph import SelfGraph
 
     from .graph.build import open_store
-    from .graph.extractor import month_iso
+    from .graph.cotenure import cotenure_rows
     from .ontology import schema
     from .timeparse import fmt, parse_window
 
     cfg = load_config(args.config, {"store": args.store})
     ns = f"timeqa-{args.split}" + ("-oracle" if args.oracle else "")
-    w = parse_window(args.when)
     async with SelfGraph(store=open_store(cfg["store"], ns), namespace=ns, schema=schema()) as graph:
-        rows = []
-        for m in await graph.entities.find(args.entity, limit=5):
-            ent = m.entity if hasattr(m, "entity") else m
-            kwargs = {"to_entity": ent.id, "limit": 500}
-            if w and w.interval.start is not None:
-                kwargs["valid_from"] = month_iso(w.interval.start)
-            if w and w.interval.end is not None:
-                kwargs["valid_to"] = month_iso(w.interval.end)
-            page = await graph.relations.list(**kwargs)
-            for r in getattr(page, "items", page):
-                rows.append((r.from_entity, r.type, r.properties.get("object_name"), fmt(r.properties.get("start")), fmt(r.properties.get("end"))))
-        for row in sorted(set(rows)):
-            print(" | ".join(str(x) for x in row))
+        for row in await cotenure_rows(graph, args.entity, parse_window(args.when)):
+            print(" | ".join([row["person"], row["relation"], row["organization"], fmt(row["start"]), fmt(row["end"])]))
 
 
 def main(argv: list[str] | None = None) -> None:
     load_dotenv(ROOT / ".env")
     logging.basicConfig(level=os.environ.get("TENURE_LOG", "WARNING"))
-    p = argparse.ArgumentParser(prog="tenure")
+    p = argparse.ArgumentParser(prog="lerna")
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in ("eval", "ask"):
         sp = sub.add_parser(name)

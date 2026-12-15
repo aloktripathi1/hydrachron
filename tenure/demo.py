@@ -92,7 +92,7 @@ def render(split: str, system: str, n: int, seed: int = 7) -> Path:
                 quote += "</span></div>"
                 break
         chain = (
-            f'{html.escape(subj)} —{html.escape(rel)} {html.escape(path.get("valid", ""))}→ {html.escape(path.get("object_name", ""))}'
+            f'{html.escape(subj)} -{html.escape(rel)} {html.escape(path.get("valid", ""))}→ {html.escape(path.get("object_name", ""))}'
             if p["route"] == "graph"
             else html.escape(p.get("explanation", ""))
         )

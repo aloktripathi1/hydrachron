@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: lerna
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz

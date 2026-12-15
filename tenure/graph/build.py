@@ -27,6 +27,10 @@ from .stints import Stint, infer_ends, normalise
 log = logging.getLogger("tenure.build")
 
 
+def kuzu_path(namespace: str) -> Path:
+    return Path(os.environ.get("TENURE_CACHE", ".cache")) / "kuzu" / f"{namespace}.kuzu"
+
+
 def open_store(kind: str, namespace: str) -> Any:
     """``hydradb``: a HydraDB node at HYDRADB_URI with HYDRADB_TOKEN. ``kuzu``: an embedded file under .cache/."""
     if kind == "hydradb":
@@ -40,7 +44,7 @@ def open_store(kind: str, namespace: str) -> Any:
     if kind == "kuzu":
         from selfgraph import KuzuStore
 
-        path = Path(os.environ.get("TENURE_CACHE", ".cache")) / "kuzu" / f"{namespace}.kuzu"
+        path = kuzu_path(namespace)
         path.parent.mkdir(parents=True, exist_ok=True)
         return KuzuStore(str(path))
     raise ValueError(f"unknown store {kind!r}")
@@ -88,16 +92,18 @@ async def build(
     out_dir: Path,
     rebuild: bool = False,
     concurrency: int = 8,
+    extractor: Any | None = None,
 ) -> dict:
     """Build (or reuse) the graph for these pages. Returns the build manifest, also written to out_dir."""
     out_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = out_dir / f"build-{namespace}.json"
-    if manifest_path.exists() and not rebuild:
+    if manifest_path.exists() and not rebuild and (store != "kuzu" or kuzu_path(namespace).exists()):
         return json.loads(manifest_path.read_text())
 
-    extractor: Any = OracleExtractor(load_annotations(oracle_split)) if oracle_split else TemporalExtractor(model or "")
+    if extractor is None:
+        extractor = OracleExtractor(load_annotations(oracle_split)) if oracle_split else TemporalExtractor(model or "")
     t0 = time.perf_counter()
-    if not oracle_split:  # phase 1: every extraction call, concurrently, into the cache
+    if extractor.__class__ is TemporalExtractor:  # phase 1: every extraction call, concurrently, into the cache
         gate = asyncio.Semaphore(concurrency)
 
         async def warm(page: Page) -> None:
