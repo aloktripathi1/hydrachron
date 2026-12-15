@@ -44,32 +44,52 @@ class Parsed:
     usage: Usage = field(default_factory=Usage)
 
 
+# Phrasings seen in the dev split that relations.json does not list.
+EXTRA_TEMPLATES = {"P463": ["What organization or association or team did $1 join $4?"]}
+
+
 class RulesParser:
     """Matches TimeQA's published question templates (``relations.json``). Free and deterministic, but it only knows
-    the template phrasings; the LLM parser handles paraphrases."""
+    the template phrasings; the LLM parser handles paraphrases.
+
+    The time phrase is cut out first (``parse_window`` already finds it), so the subject is whatever the template
+    leaves, however many words it has. Templates of different relations overlap ("the chair of" and "the head of"),
+    so every matching relation is returned, most specific template first, and the caller tries them in order."""
 
     def __init__(self, path: Path | None = None) -> None:
         path = path or RELATIONS_JSON
         rels = json.load(open(path, encoding="utf-8"))
-        self.patterns: list[tuple[re.Pattern[str], str]] = []
+        self.patterns: list[tuple[re.Pattern[str], str, int]] = []
         for pid, spec in rels.items():
             rel = BY_PID.get(pid)
             if rel is None:
                 continue
-            for tpl in spec.get("template") or []:
-                rx = re.escape(tpl.strip().rstrip("?").strip())
-                rx = rx.replace(r"\$1", r"(?P<subj>.+?)")
-                rx = re.sub(r"\\\$[2-9]", r"(?P<time>.+?)", rx, count=1)
-                rx = re.sub(r"\\\$[2-9]", r".+?", rx)
-                self.patterns.append((re.compile(r"^" + rx + r"\s*\??$", re.I), rel.name))
-        self.patterns.sort(key=lambda p: -len(p[0].pattern))
+            for tpl in [*(spec.get("template") or []), *EXTRA_TEMPLATES.get(pid, [])]:
+                body = re.sub(r"\s+", " ", re.sub(r"\s*\$[2-9]", "", tpl.strip().rstrip("?").strip()))
+                literal = len(re.sub(r"\$1", "", body))
+                rx = re.escape(body).replace(r"\$1", r"(?P<subj>.+)")
+                self.patterns.append((re.compile(r"^" + rx + r"\s*\??$", re.I), rel.name, literal))
+        self.patterns.sort(key=lambda p: -p[2])
+
+    @staticmethod
+    def strip_time(question: str) -> str:
+        w = parse_window(question)
+        text = question.replace(w.text, " ", 1) if w else question
+        return re.sub(r"\s+", " ", text).strip()
 
     def parse(self, question: str) -> tuple[str, list[str]] | None:
-        for rx, rel in self.patterns:
-            m = rx.match(question.strip())
-            if m:
-                return m.group("subj").strip(), [rel]
-        return None
+        stripped = self.strip_time(question)
+        subject: str | None = None
+        rels: list[str] = []
+        for rx, rel, _ in self.patterns:
+            m = rx.match(stripped)
+            if not m:
+                continue
+            if subject is None:
+                subject = m.group("subj").strip()
+            if rel not in rels:
+                rels.append(rel)
+        return (subject, rels) if subject else None
 
 
 class GraphQA:
