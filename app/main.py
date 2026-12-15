@@ -7,14 +7,15 @@ from __future__ import annotations
 
 import gzip
 import json
+import logging
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from selfgraph import KuzuStore, SelfGraph
 
 from tenure.base import Prediction
@@ -27,6 +28,7 @@ from tenure.timeparse import fmt, parse_window
 from . import snapshot
 
 HERE = Path(__file__).resolve().parent
+log = logging.getLogger("hydrachron.app")
 STATE: dict[str, Any] = {}
 
 # KYC mode: the role asked about, as the question template the graph's parser understands.
@@ -53,11 +55,32 @@ async def lifespan(app: FastAPI):
         yield
 
 
-app = FastAPI(title="HydraChron", lifespan=lifespan)
+app = FastAPI(title="HydraChron", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+CSP = (
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Content-Security-Policy"] = CSP
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Frame-Options"] = "DENY"
+    return response
+
+
+@app.exception_handler(Exception)
+async def unhandled(request: Request, exc: Exception) -> JSONResponse:
+    log.exception("unhandled error on %s", request.url.path)
+    return JSONResponse({"detail": "Something went wrong reading the graph. Try another question."}, status_code=500)
 
 
 class Ask(BaseModel):
-    question: str
+    question: str = Field(max_length=300)
 
 
 def sentence(text: str, obj: str, start_text: str | None, end_text: str | None, quote: str | None) -> str:
@@ -141,14 +164,14 @@ async def ask(body: Ask) -> JSONResponse:
 
 
 @app.get("/api/kyc")
-async def kyc(who: str, role: str, when: str) -> JSONResponse:
+async def kyc(who: str = Query(max_length=200), role: str = Query(max_length=20), when: str = Query(max_length=80)) -> JSONResponse:
     if role not in ROLES:
         raise HTTPException(400, f"role must be one of {sorted(ROLES)}")
     return JSONResponse(await answer(ROLES[role].format(who=who.strip(), when=when.strip())))
 
 
 @app.get("/api/cotenure")
-async def cotenure(org: str, when: str = "") -> JSONResponse:
+async def cotenure(org: str = Query(max_length=200), when: str = Query("", max_length=80)) -> JSONResponse:
     window = parse_window(f"Who was there {when}?") if when.strip() else None
     rows = await cotenure_rows(STATE["graph"], org, window)
     for r in rows:

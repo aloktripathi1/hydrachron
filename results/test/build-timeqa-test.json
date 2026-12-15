@@ -1,0 +1,71 @@
+{
+  "namespace": "timeqa-test",
+  "store": "kuzu",
+  "model": "openrouter/mistralai/mistral-small-3.2-24b-instruct",
+  "oracle": false,
+  "counts": {
+    "pages": 749,
+    "stints": 11810,
+    "ended": 9987,
+    "relations_written": 11810,
+    "entities_written": 11708,
+    "warnings": 0
+  },
+  "end_basis": {
+    "implied": 6571,
+    "stated": 2698,
+    "inferred": 718,
+    "open": 661,
+    "ongoing": 1162
+  },
+  "extraction_usage": {
+    "calls": 814,
+    "prompt_tokens": 2938067,
+    "completion_tokens": 1861552,
+    "cost_usd": 0.7010320425000002,
+    "latency_s": 41999.983100483005
+  },
+  "extraction_failures": [
+    "Lisa Marie Presley",
+    "Pierre Gasly",
+    "Central European University",
+    "Supreme Council of the Armed Forces",
+    "European Central Bank",
+    "Y Combinator",
+    "Hanover",
+    "Janet Frame",
+    "Marquette Golden Eagles",
+    "Cutty Sark",
+    "Wang Shu",
+    "British Rail Class 40",
+    "European Central Bank",
+    "Imre Nagy",
+    "Cutty Sark",
+    "P\u0159\u00edbram",
+    "Southern Military District (Milo S)",
+    "Ilham Aliyev",
+    "Internet Architecture Board",
+    "Valparaiso University",
+    "Atl\u00e9tico Madrid",
+    "Hedy Lamarr",
+    "Fellbach",
+    "Rush Holt Jr.",
+    "Loveland, Ohio",
+    "Toungoo dynasty",
+    "William Asher",
+    "Michael Stipe",
+    "Valparaiso University",
+    "Veliky Novgorod",
+    "All Nippon Airways",
+    "Larry Ellison",
+    "United States Air Forces in Europe \u2013 Air Forces Africa",
+    "Russian Air Force",
+    "Christopher Priest (novelist)",
+    "Second VA-75 (U.S. Navy)",
+    "Condor (airline)"
+  ],
+  "seconds": {
+    "extract": 940.9,
+    "total": 1512.0
+  }
+}

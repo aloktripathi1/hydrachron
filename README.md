@@ -171,26 +171,35 @@ or when gains flatten.
 
 ## Results
 
-**Status of this section: the LLM-backed rows below have not been run.** The session that prepared this repo had no
-`OPENROUTER_API_KEY` in its environment, so no paid call was made and nothing below is a measured LLM result. The code,
-the spend guard, the estimate, the seeded sample lists, the demo and the deploy files are done and tested offline.
-`scripts/run_all.sh` runs the rest in budget order; `make eval` writes `results/test/RESULTS.md` and `metrics.json`
-(slices by time expression and relation, KYC relations separately).
+Official hard test split, 3,078 questions: `make eval` writes `results/test/RESULTS.md` and `metrics.json` (slices by time
+expression and relation, KYC relations separately). Reported per system: EM, F1, EM on answerable, abstain recall, 95%
+bootstrap CI, dollars per question (query only, and with the one-off build amortized over all 3,078 questions), p50/p95
+latency, and the paired exact McNemar p-value of HydraChron against the best baseline.
 
-Measured without any LLM, official hard test split, 3,078 questions, rules parser, Kuzu store:
+**Measured so far, on the 300-question dev tuning sample** ([docs/dev-results.md](docs/dev-results.md)):
+
+| System | EM | 95% CI | F1 | EM (answerable) | Abstain recall |
+|---|---|---|---|---|---|
+| Vector RAG (dense top-8) | 49.0 | 43.3-54.7 | 57.8 | 49.4 | 45.5 |
+| Hybrid RAG (BM25 + dense + rerank) | 48.0 | 42.3-53.7 | 56.4 | 48.7 | 42.4 |
+| **HydraChron** | 46.3 | 41.0-52.0 | 58.7 | 49.4 | 21.2 |
+
+On this sample HydraChron does **not** beat vector RAG on EM (McNemar p = 0.40, not significant): it ties on answerable
+questions and has the best F1, and it loses on refusing unanswerable ones. Extraction recall is the limit
+(59.5% of annotated stints), and the model is a 24B model chosen to fit a 2 USD budget. Do not read the dev sample as
+the benchmark: it uses a smaller corpus and was used for tuning.
+
+Measured with no LLM on the official test split, rules parser, Kuzu store:
 
 | System | EM | 95% CI | F1 | EM (answerable) | Abstain recall |
 |---|---|---|---|---|---|
 | Gold graph (annotated facts through the same pipeline), **oracle ceiling, not a result** | 98.2 | 97.7-98.7 | 98.5 | 98.5 | 96.6 |
 
-The gold graph loads TimeQA's crowd-annotated facts instead of extracting them. It shows that the graph read, the
-interval arithmetic and the abstention rule are sound when the graph is right; the gap between it and HydraChron is
-extraction error. It is never the headline.
+The gold graph shows the graph read, the interval arithmetic and the abstention rule are sound when the graph is right; the
+gap between it and HydraChron is extraction error. It is never the headline.
 
-Rows to fill by `make eval`: Vector RAG, Hybrid RAG, HydraChron (all 3,078 questions), then on the 500-question sample
-the extras. Reported per system: EM, F1, EM on answerable, abstain recall, 95% bootstrap CI, dollars per question
-(query only, and with the one-off build amortized over all 3,078 questions), p50/p95 latency, and the paired exact
-McNemar p-value of HydraChron against the best baseline.
+The official test numbers for vector RAG, hybrid RAG and HydraChron are written by `make eval` into
+`results/test/RESULTS.md`; the table in this section is updated from that file when the run finishes.
 
 ## Run it
 
@@ -214,16 +223,16 @@ on PATH, `HYDRADB_BUILD=1` with Rust, or Docker); then set `store: hydradb`.
 
 ### Demo, Docker and deploy
 
-`app/data/snapshot.json.gz` is a SelfGraph `export_snapshot` of the built graph (3.8 MB); `app/snapshot.py` restores it
-into embedded Kuzu. The snapshot currently committed is the **gold-annotated graph** (labelled as such in the page
-footer) because it needs no LLM; after the final run, `python -m app.snapshot export --namespace timeqa-test --source
-extracted --model <model>` replaces it with the extracted graph, which also carries the model's verbatim quotes.
+`app/data/snapshot.json.gz` is a SelfGraph `export_snapshot` of a built graph (3.8 MB); `app/snapshot.py` restores it
+into embedded Kuzu when the image builds. The committed snapshot is the **gold-annotated graph**, labelled as such in
+the page footer, so the demo answers are exact. `python -m app.snapshot export --namespace timeqa-test --source extracted
+--model <model>` swaps in the graph HydraChron extracted itself, which also carries the model's verbatim quotes.
 
 ```bash
 docker build -t hydrachron . && docker run -p 8000:8000 hydrachron
 ```
 
-Render: connect the repo, it reads `render.yaml` (Docker runtime, free plan, `/healthz`). Fly: `fly launch --copy-config
+Render: New > Blueprint, pick this repo; it reads `render.yaml` (Docker runtime, free plan, health check `/healthz`). Fly: `fly launch --copy-config
 --now` reads `fly.toml`. No secrets are needed because the demo calls no LLM.
 
 ## Limits, stated plainly
