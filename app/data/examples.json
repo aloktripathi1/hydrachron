@@ -1,0 +1,16 @@
+{
+  "ask": [
+    "Which team did Attaphol Buspakom play for between Apr 1987 and Nov 1988?",
+    "Which position did Georges Pompidou hold in Jan 1966?",
+    "Who was the chair of Y Combinator in 2021?"
+  ],
+  "kyc": [
+    {"who": "European Central Bank", "role": "chair", "when": "in Mar 2005"},
+    {"who": "Y Combinator", "role": "chair", "when": "in 2016"},
+    {"who": "Walter Veltroni", "role": "party", "when": "in 1990"}
+  ],
+  "cotenure": [
+    {"org": "Port F.C", "when": "between Jan 1987 and Dec 1988"},
+    {"org": "Bury", "when": "between Jan 2005 and Dec 2008"}
+  ]
+}
