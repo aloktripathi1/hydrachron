@@ -1,18 +1,21 @@
-# HydraChron: who held what, when
+# Lerna: who held what, when
 
 **Every head remembers when.**
 
-**RAG finds the passage that looks right. It can't tell you it stopped being true.**
-
-HydraChron (code name Tenure, the Python package) turns documents into a timeline graph of people and organizations, using SelfGraph on HydraDB, and answers
-"who held what, when" with the answer, the graph path, and the source quote. If nothing held at the time asked
-about, it says so instead of guessing.
+RAG finds the passage that looks right. It can't tell you it stopped being true. Lerna (Python package: `tenure`) turns
+documents into a timeline graph of people and organizations, using SelfGraph, and answers "who held what, when" with the
+answer, the graph path, and the source quote. If nothing held at the time asked about, it says so instead of guessing.
 
 Industry: **due diligence and KYC.** The analyst's question is "Was this person a minister, director or chair at any
 point while this deal happened?" See [docs/gtm.md](docs/gtm.md).
 
 Benchmark: **TimeQA, hard mode, official test split** (Chen et al., NeurIPS 2021 Datasets track). 3,078 questions over
 749 real Wikipedia pages, gold answers, about 15% unanswerable, scored with TimeQA's own EM/F1 code.
+
+**Try it:** `make demo` (or the Docker image below) serves a page where you ask a question about a person, an
+organization or a team at a date, and get the answer, the path (subject, relation, window), a timeline with the matched
+stint highlighted, and the source quote. It has a KYC mode (who chaired or held position X at date Y) and a co-tenure
+view. It reads an embedded Kuzu snapshot of the graph and calls no LLM.
 
 ## Why a graph wins here
 
@@ -28,7 +31,7 @@ Vector RAG handles step 1 poorly (similar bios crowd the top-k), step 2 partiall
 leaves steps 3 and 4 to the LLM, which is where LLMs are weakest. Published numbers show the gap even with the right
 page handed over: GPT-4 drops from 71.6 EM on easy to 54.6 on hard ([AdapTime, 2026](https://arxiv.org/abs/2604.24175)).
 
-Tenure moves steps 2 to 4 into the data structure:
+Lerna moves steps 2 to 4 into the data structure:
 
 ```
 Attaphol Buspakom --MEMBER_OF_TEAM [Jan 1985 → Jan 1989)--> Port F.C          "He played for the club until 1989"
@@ -65,23 +68,30 @@ flowchart LR
   the page, writes entities (with the page as external id), one relation per stint (effective time = start), and
   evidence quotes with character offsets. Objects resolve across pages, so "Conservative Party" is one node for every
   MP who belonged to it.
-- **Ends** (`tenure/graph/ends.py`): SelfGraph only ends a relation through supersede. Tenure writes the same
+- **Ends** (`tenure/graph/ends.py`): SelfGraph only ends a relation through supersede. Lerna writes the same
   retirement at the stated end time, so SelfGraph's range reads see when a stint stopped. Proposed upstream as
   `relations.end()` in [docs/upstream-pr.md](docs/upstream-pr.md).
 - **Answering** (`tenure/graph/qa.py`): time windows are parsed by rule (`tenure/timeparse.py`), never by the LLM.
-- **Connected parties** (`tenure cotenure "Port F.C" "between Jan 1987 and Dec 1988"`): everyone with a stint at an
+- **Connected parties** (`lerna cotenure "Port F.C" "between Jan 1987 and Dec 1988"`): everyone with a stint at an
   organization during a window, across all documents.
+
+### Store: HydraDB or Kuzu
+
+SelfGraph runs on HydraDB (`store: hydradb`) or on embedded Kuzu (`store: kuzu`). **All numbers in this repo were
+produced on Kuzu**: the machine that ran the experiment had no Docker and no way to build `graph-node` (it needs apt
+packages and root). `make hydradb` is there for anyone who can run it; the code path is the same `GraphStore`
+interface, and only `store:` in `configs/default.yaml` changes.
 
 ## Fair comparison protocol
 
 | Held equal | How |
 |---|---|
 | Text | Every system reads the same pooled corpus: the 749 test pages, split into TimeQA's own passages (20,557). |
-| LLM | One model answers for every system (`configs/default.yaml`), same answer prompt (`tenure/prompts.py`), temperature 0, step-by-step reasoning allowed for all. |
+| LLM | One model answers for every system: `openrouter/mistralai/mistral-small-3.2-24b-instruct` (`configs/default.yaml`), same answer prompt (`tenure/prompts.py`), temperature 0, brief step-by-step reasoning allowed for all. Extraction and question parsing use the same model. |
 | Context budget | 8 passages for every RAG system. |
 | Refusal | Every system may answer "unanswerable", scored as TimeQA scores it (empty prediction). |
 | Metric | TimeQA's `utils.py` EM/F1, copied verbatim (`tenure/scoring.py`), max over gold targets. |
-| Split | Official `test.hard.json`. All development on `dev.hard.json`; test run once. |
+| Split | Official `test.hard.json`. All development on a seeded 300-question dev sample (`subsets/dev300.txt`); test run once, no code change after looking at test output. |
 
 Systems in the table:
 
@@ -91,40 +101,118 @@ Systems in the table:
 | Hybrid RAG | BM25 + dense, fused, cross-encoder reranked. A tuned RAG, not a strawman. |
 | Vector RAG routed to the subject's page | How much of the gain is only entity routing. |
 | Gold page in context | Retrieval is perfect; only the LLM's reading and date reasoning remain. Oracle. |
-| Tenure | The system. |
+| Lerna | The system. |
 | Ablation: graph timeline, LLM does the dates | Same graph read, but the LLM decides the overlap. Isolates the value of computing time in the graph. |
 | Ablation: no abstention | When nothing overlaps, fall back to RAG instead of refusing. |
 | Ablation: template parser | No LLM at query time at all. |
-| Gold graph | The crowd-annotated facts loaded through the same pipeline. The graph's ceiling; the gap to Tenure is extraction error. Oracle. |
+| Gold graph | The crowd-annotated facts loaded through the same pipeline. The graph's ceiling; the gap to Lerna is extraction error. Oracle. |
+
+Systems are split into two tiers by budget. The headline tier (vector, hybrid, Lerna) runs on all 3,078 test questions. The extra systems and ablations run on a fixed 500-question sample drawn with `random.Random(0)` from question ids alone (`subsets/test500.txt`, committed), over the same pooled corpus and the same graph build. Their paired comparisons are on those 500 questions only.
 
 Cost is reported per question twice: query only, and including the one-off graph build spread over the questions.
 Latency is p50/p95 wall time per question.
 
+## Model and cost
+
+One model answers for every system and builds the graph. Chosen from OpenRouter's live price list
+(`https://openrouter.ai/api/v1/models`, fetched when this was set up), among models that accept JSON output:
+
+| Model | $/M prompt | $/M completion | Note |
+|---|---|---|---|
+| **mistralai/mistral-small-3.2-24b-instruct** | 0.075 | 0.20 | **chosen**: cheapest instruction-tuned model with JSON output that is strong at extraction |
+| google/gemma-3-27b-it | 0.08 | 0.16 | close second; weaker system-prompt adherence |
+| google/gemini-2.5-flash-lite | 0.10 | 0.40 | estimated core run $1.92, over budget |
+| openai/gpt-4.1-nano | 0.10 | 0.40 | same price as flash-lite |
+| deepseek/deepseek-chat | 0.32 | 0.89 | |
+| qwen/qwen-2.5-72b-instruct | 0.36 | 0.40 | |
+| openai/gpt-4.1-mini | 0.40 | 1.60 | |
+
+(`google/gemini-2.0-flash-001` was not in the list.) The embedder (`BAAI/bge-base-en-v1.5`) and reranker
+(`ms-marco-MiniLM-L-6-v2`) are local fastembed models and cost nothing. Whether Mistral Small 3.2 is good enough at
+the extraction JSON is measured, not assumed: step 3 of `scripts/run_all.sh` reports extraction recall and IoU on dev,
+and if it is poor the first fallback is `google/gemini-2.5-flash-lite` (change `llm` and `extract_llm`).
+
+**Budget: 2 USD total, hard cap 1.8.** `tenure/llm.py` sums the dollar cost OpenRouter reports for every call (else
+tokens times the price above), persists the total in `.cache/spend.json`, books a pessimistic cost before each call so
+concurrent calls cannot jointly overshoot, and raises `SpendLimitExceeded` before a call that would pass
+`MAX_SPEND_USD`. Cached replies are free. The running total prints after every system and graph build.
+
+Estimate before spending (`make estimate`; prompt tokens counted from the real pages and prompts, 15% margin, replies
+assumed 130 tokens for reasoning answers, 20% of graph questions assumed to fall back to RAG):
+
+| Stage | Prompt tokens | Completion tokens | Est. USD |
+|---|---|---|---|
+| extraction (all pages) | 3.11M | 0.39M | 0.310 |
+| vector | 3.13M | 0.46M | 0.327 |
+| hybrid | 3.13M | 0.46M | 0.327 |
+| graph (parse + fallback share) | 3.71M | 0.23M | 0.325 |
+| vector_entity (500 subsample) | 0.51M | 0.07M | 0.053 |
+| gold_page (500 subsample) | 1.54M | 0.07M | 0.131 |
+| graph_llm_time (500 subsample) | 0.73M | 0.10M | 0.074 |
+| graph_no_abstain (500 subsample) | 0.65M | 0.05M | 0.058 |
+
+Core full-test run (extraction, vector, hybrid, graph): **$1.29 estimated**. Shrink order if the plan went over: drop
+`gold_page` and `vector_entity` from the full run (done: they run on the 500-question sample), run the other extras on
+that sample (done), then use a cheaper model (done: that is why the model above is not Gemini Flash-Lite). Tuning runs on the
+300-question dev sample over its own 244 pages (a smaller, easier corpus, used for iteration only) and stops at 1.0 USD
+or when gains flatten.
+
 ## Results
 
-`make eval` writes `results/test/RESULTS.md` and `metrics.json` (with slices by time expression and by relation,
-including the KYC-relevant relations alone).
+**Status of this section: the LLM-backed rows below have not been run.** The session that prepared this repo had no
+`OPENROUTER_API_KEY` in its environment, so no paid call was made and nothing below is a measured LLM result. The code,
+the spend guard, the estimate, the seeded sample lists, the demo and the deploy files are done and tested offline.
+`scripts/run_all.sh` runs the rest in budget order; `make eval` writes `results/test/RESULTS.md` and `metrics.json`
+(slices by time expression and relation, KYC relations separately).
 
-<!-- RESULTS:START -->
-Gold graph through the full pipeline (no LLM; Kuzu store; template parser), official hard test split:
-see `results/test/RESULTS.md`. The LLM-backed rows fill in when `make eval` runs with an API key.
-<!-- RESULTS:END -->
+Measured without any LLM, official hard test split, 3,078 questions, rules parser, Kuzu store:
+
+| System | EM | 95% CI | F1 | EM (answerable) | Abstain recall |
+|---|---|---|---|---|---|
+| Gold graph (annotated facts through the same pipeline), **oracle ceiling, not a result** | 98.2 | 97.7-98.7 | 98.5 | 98.5 | 96.6 |
+
+The gold graph loads TimeQA's crowd-annotated facts instead of extracting them. It shows that the graph read, the
+interval arithmetic and the abstention rule are sound when the graph is right; the gap between it and Lerna is
+extraction error. It is never the headline.
+
+Rows to fill by `make eval`: Vector RAG, Hybrid RAG, Lerna (all 3,078 questions), then on the 500-question sample
+the extras. Reported per system: EM, F1, EM on answerable, abstain recall, 95% bootstrap CI, dollars per question
+(query only, and with the one-off build amortized over all 3,078 questions), p50/p95 latency, and the paired exact
+McNemar p-value of Lerna against the best baseline.
 
 ## Run it
 
 ```bash
-make install          # Python 3.10+
-make data             # TimeQA at a pinned commit
-make hydradb          # local HydraDB node; prints HYDRADB_URI / HYDRADB_TOKEN_FILE for .env
-cp .env.example .env  # add your LLM key
-make eval             # every system, official test split
-make eval-quick       # 200 questions, three systems
-python -m tenure.demo --system graph   # results/test/demo-graph.html: answers with path, timeline, quote
-tenure ask "Which position did Crispin Blunt hold in Feb 2011?"
+python3 -m venv .venv && . .venv/bin/activate
+make install PY=python          # Python 3.10+; the system Python may refuse pip without a venv
+make data                       # TimeQA at a pinned commit
+make test                       # offline unit and end-to-end tests
+cp .env.example .env            # add OPENROUTER_API_KEY
+make estimate                   # token and dollar estimate per stage, free
+make eval-quick                 # smoke test + tuning set: 300 seeded dev questions, vector/hybrid/graph
+FINAL=1 scripts/run_all.sh      # or: make eval && make eval-extras  (test split, run once)
+make demo                       # http://localhost:8000
+lerna ask "Which position did Crispin Blunt hold in Feb 2011?"
+lerna cotenure "Port F.C" "between Jan 1987 and Dec 1988"
 ```
 
 All LLM calls are cached in `.cache/llm.sqlite` with their original token counts, cost and latency. Shipping that
-file makes `make eval` reproduce every number without an API key.
+file makes `make eval` reproduce every number without an API key. `make hydradb` starts a local HydraDB node (graph-node
+on PATH, `HYDRADB_BUILD=1` with Rust, or Docker); then set `store: hydradb`.
+
+### Demo, Docker and deploy
+
+`app/data/snapshot.json.gz` is a SelfGraph `export_snapshot` of the built graph (3.8 MB); `app/snapshot.py` restores it
+into embedded Kuzu. The snapshot currently committed is the **gold-annotated graph** (labelled as such in the page
+footer) because it needs no LLM; after the final run, `python -m app.snapshot export --namespace timeqa-test --source
+extracted --model <model>` replaces it with the extracted graph, which also carries the model's verbatim quotes.
+
+```bash
+docker build -t lerna . && docker run -p 8000:8000 lerna
+```
+
+Render: connect the repo, it reads `render.yaml` (Docker runtime, free plan, `/healthz`). Fly: `fly launch --copy-config
+--now` reads `fly.toml`. No secrets are needed because the demo calls no LLM.
 
 ## Limits, stated plainly
 
@@ -133,6 +221,13 @@ file makes `make eval` reproduce every number without an API key.
 - Year-only bounds follow TimeQA's convention (a year means January 1; see `timeparse.py`). A product shows such
   boundaries as uncertain.
 - The graph answers only relation types in the ontology (`tenure/ontology.py`); anything else falls back to RAG.
+- Extras and ablations run on a 500-question seeded sample, not the full split. Tuning used a 300-question dev sample
+  over a 244-page corpus, which is easier than the full 749-page test corpus.
+- The model is a cheap 24B model chosen to fit a 2 USD budget. Absolute numbers would be higher with a stronger model;
+  the comparison holds the model fixed across systems.
+- All runs use Kuzu, not HydraDB (see above).
+- The demo page's quotes for the gold snapshot are located by matching the object and years in the page text; the gold
+  graph itself carries no quotes.
 
 ## Credits
 

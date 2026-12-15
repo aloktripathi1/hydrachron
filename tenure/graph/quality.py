@@ -27,12 +27,18 @@ def iou(a: Interval, b: Interval) -> float:
     return inter / union if union else 0.0
 
 
-def evaluate(split: str, namespace: str) -> dict:
+def evaluate(split: str, namespace: str, directory: str | None = None, ids_file: str | None = None) -> dict:
     gold = load_annotations(split)
     pred: dict[tuple[str, str], list[dict]] = {}
-    for line in (ROOT / "results" / split / f"stints-{namespace}.jsonl").open():
+    for line in (ROOT / "results" / (directory or split) / f"stints-{namespace}.jsonl").open():
         s = json.loads(line)
         pred.setdefault((s["page_id"], s["relation"]), []).append(s)
+    covered = {page for page, _ in pred}
+    if ids_file:  # a corpus subset is scored on the pages behind its questions, including pages that yielded no stint
+        from ..data import load_ids, load_split
+
+        covered = set(load_split(split, ids=load_ids(ids_file), corpus="questions")[1])
+    gold = [g for g in gold if g.page_id in covered]
     pages = {g.page_id for g in gold}
     found, ious = 0, []
     for g in gold:
@@ -62,8 +68,10 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", default="dev")
     ap.add_argument("--namespace")
+    ap.add_argument("--ids-file", help="score only the pages behind these question ids")
+    ap.add_argument("--dir", help="results subdirectory holding the stints file (default: the split name)")
     a = ap.parse_args()
-    print(json.dumps(evaluate(a.split, a.namespace or f"timeqa-{a.split}"), indent=2))
+    print(json.dumps(evaluate(a.split, a.namespace or f"timeqa-{a.split}", a.dir, a.ids_file), indent=2))
 
 
 if __name__ == "__main__":

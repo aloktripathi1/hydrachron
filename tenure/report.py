@@ -17,7 +17,7 @@ LABELS = {
     "hybrid": "Hybrid RAG (BM25 + dense + rerank)",
     "vector_entity": "Vector RAG, routed to the subject's page",
     "gold_page": "Gold page in context (reading ceiling)",
-    "graph": "**Tenure (SelfGraph on HydraDB)**",
+    "graph": "**Lerna (SelfGraph)**",
     "graph_llm_time": "Ablation: graph timeline, LLM does the dates",
     "graph_no_abstain": "Ablation: no abstention, fall back to RAG",
     "graph_rules": "Ablation: template parser, no LLM at query time",
@@ -107,7 +107,7 @@ def write_report(split_dir: Path, ingest: dict[str, dict]) -> str:
     if tests:
         lines.append("")
         lines.append(
-            f"Paired exact McNemar test, Tenure vs {tests['graph_vs']}: Tenure right and baseline wrong on "
+            f"Paired exact McNemar test, Lerna vs {tests['graph_vs']}: Lerna right and baseline wrong on "
             f"{tests['b_only']} questions, the reverse on {tests['a_only']}; p = {tests['p_value']:.2e}."
         )
     table = "\n".join(lines)

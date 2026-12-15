@@ -104,8 +104,8 @@ def render(split: str, system: str, n: int, seed: int = 7) -> Path:
         )
     doc = (
         f"<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-        f"<title>HydraChron: answers with their path and source</title><style>{CSS}</style></head><body><main>"
-        f"<h1>HydraChron: who held what, when</h1><p class='lead'>TimeQA {html.escape(split)} split, system <b>{html.escape(system)}</b>. "
+        f"<title>Lerna: answers with their path and source</title><style>{CSS}</style></head><body><main>"
+        f"<h1>Lerna</h1><p class='lead'>Every head remembers when.</p><p class='lead'>TimeQA {html.escape(split)} split, system <b>{html.escape(system)}</b>. "
         f"Each card shows the answer, the graph path, the subject's timeline for that relation (shaded: the window asked "
         f"about; dashed: an end the source does not state) and the source quote.</p>{''.join(cards)}</main></body></html>"
     )

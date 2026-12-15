@@ -10,7 +10,7 @@ k: 8          # passages in every RAG context (about 700 tokens)
 pool: 40      # hybrid: fused candidates before reranking
 
 # Graph
-store: kuzu      # hydradb (the challenge target; needs a HydraDB node) | kuzu (embedded). This machine has no Docker or graph-node, so results use kuzu.
+store: kuzu      # hydradb (needs a HydraDB node, see make hydradb) | kuzu (embedded). The numbers in results/ were run on kuzu.
 parser: llm      # llm | rules (TimeQA question templates; ablation)
 
 concurrency: 8
