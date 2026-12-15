@@ -1,6 +1,6 @@
 {
-  "source": "gold",
-  "model": null,
-  "namespace": "timeqa-test-oracle",
-  "rows": 21848
+  "source": "extracted",
+  "model": "mistralai/mistral-small-3.2-24b-instruct",
+  "namespace": "timeqa-test",
+  "rows": 55933
 }

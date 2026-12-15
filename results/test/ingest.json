@@ -4,5 +4,9 @@
   },
   "vector": {
     "cost_usd": 0.0
+  },
+  "graph": {
+    "cost_usd": 0.7010320425000002,
+    "amortized_over": 3078
   }
 }

@@ -1,16 +1,15 @@
 {
   "ask": [
-    "Which team did Attaphol Buspakom play for between Apr 1987 and Nov 1988?",
-    "Which position did Georges Pompidou hold in Jan 1966?",
-    "Who was the chair of Y Combinator in 2021?"
+    "Which team did Djibril Cissé play for in 2005?",
+    "Which position did Gordon R. England hold in Mar 2004?",
+    "Which position did Roma Mitchell hold in Jan 1998?"
   ],
   "kyc": [
-    {"who": "European Central Bank", "role": "chair", "when": "in Mar 2005"},
-    {"who": "Y Combinator", "role": "chair", "when": "in 2016"},
-    {"who": "Walter Veltroni", "role": "party", "when": "in 1990"}
+    {"who": "International Mathematical Union", "role": "chair", "when": "in 1968"},
+    {"who": "Alliance of Small Island States", "role": "chair", "when": "in 2000"},
+    {"who": "Kem Sokha", "role": "party", "when": "in 2000"}
   ],
   "cotenure": [
-    {"org": "Port F.C", "when": "between Jan 1987 and Dec 1988"},
-    {"org": "Bury", "when": "between Jan 2005 and Dec 2008"}
+    {"org": "Liverpool", "when": "between Jan 2004 and Dec 2005"}
   ]
 }

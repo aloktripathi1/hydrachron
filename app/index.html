@@ -222,7 +222,7 @@ fetch("/api/meta").then(r => r.json()).then(m => {
   (m.examples.ask || []).forEach(q => chip("#ex-ask", q, () => { $("#q").value = q; ask(q); }));
   (m.examples.kyc || []).forEach(e => chip("#ex-kyc", `${e.role}: ${e.who} ${e.when}`, () => { $("#who").value = e.who; $("#role").value = e.role; $("#when").value = e.when; kyc(e.who, e.role, e.when); }));
   (m.examples.cotenure || []).forEach(e => chip("#ex-co", `${e.org} ${e.when}`, () => { $("#org").value = e.org; $("#cwhen").value = e.when; co(e.org, e.when); }));
-  const src = m.source === "gold" ? "the crowd-annotated TimeQA facts" : `facts extracted from Wikipedia by ${esc(m.model)}`;
+  const src = m.source === "gold" ? "the crowd-annotated TimeQA facts" : `facts that ${esc(m.model)} extracted from Wikipedia pages (automatic extraction, so some stints are wrong; that is what the benchmark measures)`;
   $("#foot").innerHTML = `Graph: SelfGraph, embedded Kuzu snapshot of ${src}. No LLM runs in this demo, so it reads question phrasings like the examples. Data: TimeQA hard test pages (Wikipedia, CC BY-SA). Code: <a href="https://github.com/aloktripathi1/hydrachron">github.com/aloktripathi1/hydrachron</a>.`;
 });
 </script>

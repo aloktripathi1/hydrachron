@@ -223,10 +223,10 @@ on PATH, `HYDRADB_BUILD=1` with Rust, or Docker); then set `store: hydradb`.
 
 ### Demo, Docker and deploy
 
-`app/data/snapshot.json.gz` is a SelfGraph `export_snapshot` of a built graph (3.8 MB); `app/snapshot.py` restores it
-into embedded Kuzu when the image builds. The committed snapshot is the **gold-annotated graph**, labelled as such in
-the page footer, so the demo answers are exact. `python -m app.snapshot export --namespace timeqa-test --source extracted
---model <model>` swaps in the graph HydraChron extracted itself, which also carries the model's verbatim quotes.
+`app/data/snapshot.json.gz` is a SelfGraph `export_snapshot` of the graph HydraChron extracted from the 749 test pages
+(7 MB); `app/snapshot.py` restores it into embedded Kuzu when the image builds, and the page footer says which model
+extracted it. Extraction is automatic, so some stints are wrong; the demo's examples were checked against the annotated
+facts. To serve the gold-annotated graph instead: `python -m app.snapshot export --namespace timeqa-test-oracle --source gold`.
 
 ```bash
 docker build -t hydrachron . && docker run -p 8000:8000 hydrachron
