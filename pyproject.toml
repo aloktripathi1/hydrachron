@@ -21,6 +21,7 @@ dev = ["pytest>=8.0", "pytest-asyncio>=0.23"]
 
 [project.scripts]
 tenure = "tenure.cli:main"
+hydrachron = "tenure.cli:main"
 
 [build-system]
 requires = ["setuptools>=68"]

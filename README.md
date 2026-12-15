@@ -1,8 +1,10 @@
-# Tenure: who held what, when
+# HydraChron: who held what, when
+
+**Every head remembers when.**
 
 **RAG finds the passage that looks right. It can't tell you it stopped being true.**
 
-Tenure turns documents into a timeline graph of people and organizations, using SelfGraph on HydraDB, and answers
+HydraChron (code name Tenure, the Python package) turns documents into a timeline graph of people and organizations, using SelfGraph on HydraDB, and answers
 "who held what, when" with the answer, the graph path, and the source quote. If nothing held at the time asked
 about, it says so instead of guessing.
 
