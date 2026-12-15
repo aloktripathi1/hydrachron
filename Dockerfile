@@ -1,7 +1,7 @@
-# Lerna demo: embedded Kuzu graph restored from a committed snapshot, no LLM, no API keys.
+# HydraChron demo: embedded Kuzu graph restored from a committed snapshot, no LLM, no API keys.
 FROM python:3.11-slim
 WORKDIR /srv
-ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 LERNA_KUZU=/srv/.cache/lerna.kuzu
+ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 HYDRACHRON_KUZU=/srv/.cache/hydrachron.kuzu
 COPY requirements-demo.txt .
 RUN pip install -r requirements-demo.txt
 COPY tenure ./tenure

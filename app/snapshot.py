@@ -3,7 +3,7 @@
     python -m app.snapshot export --namespace timeqa-test-oracle --source gold      # from a built graph in .cache/kuzu
     python -m app.snapshot export --namespace timeqa-test --source extracted --model <litellm model>
     python -m app.snapshot pages --split test                                        # page text for source sentences
-    python -m app.snapshot restore                                                   # snapshot -> .cache/lerna.kuzu
+    python -m app.snapshot restore                                                   # snapshot -> .cache/hydrachron.kuzu
 """
 
 from __future__ import annotations
@@ -19,8 +19,8 @@ DATA = Path(__file__).resolve().parent / "data"
 SNAPSHOT = DATA / "snapshot.json.gz"
 PAGES = DATA / "pages.json.gz"
 META = DATA / "meta.json"
-KUZU = Path(os.environ.get("LERNA_KUZU", Path(__file__).resolve().parent.parent / ".cache" / "lerna.kuzu"))
-NAMESPACE = "lerna"
+KUZU = Path(os.environ.get("HYDRACHRON_KUZU", Path(__file__).resolve().parent.parent / ".cache" / "hydrachron.kuzu"))
+NAMESPACE = "hydrachron"
 
 
 async def export(namespace: str, store: str, source: str, model: str | None) -> None:

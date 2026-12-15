@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import json
 import re
 import time
@@ -32,6 +33,7 @@ from ..prompts import ANSWER_SYSTEM, ANSWER_USER, PARSE_SYSTEM, PARSE_USER, fina
 from ..retrieval import tokens
 from ..timeparse import Interval, Window, fmt, parse_window
 from .extractor import month_iso
+from .stints import EARLIEST
 
 _RANK = {"stated": 0, "implied": 1, "ongoing": 1, "inferred": 2, "open": 3, "unknown": 3}
 
@@ -78,7 +80,7 @@ class RulesParser:
         return re.sub(r"\s+", " ", text).strip()
 
     def parse(self, question: str) -> tuple[str, list[str]] | None:
-        stripped = self.strip_time(question)
+        stripped = self.strip_time(html.unescape(question)).replace(" ?", "?")
         subject: str | None = None
         rels: list[str] = []
         for rx, rel, _ in self.patterns:
@@ -103,11 +105,14 @@ class GraphQA:
         time_reasoning: str = "graph",  # graph | llm (ablation: the LLM reads the timeline and does the dates)
         abstain: bool = True,
         k: int = 8,
+        disambiguate: bool = True,  # False: several overlapping stints are ranked by the graph alone
+        check_abstain: bool = True,  # False: refuse as soon as the graph has stints and none overlaps ("strict")
         fallback: bool = True,  # False: never call the LLM; a question the graph cannot answer is reported as such
         rules_path: Path | None = None,
     ) -> None:
         self.graph, self.pages, self.model = graph, pages, model
         self.parser, self.time_reasoning, self.abstain, self.k, self.fallback = parser, time_reasoning, abstain, k, fallback
+        self.check_abstain, self.disambiguate = check_abstain, disambiguate
         self.rules = RulesParser(rules_path)
         self._page_bm25: dict[str, BM25Okapi] = {}
         self._all = [p for page in pages.values() for p in page.passages]
@@ -145,10 +150,17 @@ class GraphQA:
     # ---- graph reads ---------------------------------------------------------------------------------------
 
     async def resolve(self, name: str) -> list[Any]:
-        matches = await self.graph.entities.find(name, limit=5)
+        """Entities for a name, page subjects first. Objects of other pages carry the same names ("Virginia Bottomley"
+        as a Name or a chair), but only a page's own subject has the stints the question asks about."""
+        matches = await self.graph.entities.find(name, limit=10)
         if not matches:
-            matches = await self.graph.entities.find(name, fuzzy=True, limit=5)
-        return matches
+            matches = await self.graph.entities.find(name, fuzzy=True, limit=10)
+
+        def is_subject(m: Any) -> bool:
+            ent = m.entity if hasattr(m, "entity") else m
+            return bool((ent.properties or {}).get("page_id") or (ent.external_ids or {}).get("wikipedia"))
+
+        return sorted(matches, key=lambda m: (not is_subject(m), -(getattr(m, "score", 0) or 0)))
 
     async def stints(self, sid: str, rel: str, window: Interval | None = None) -> list[Any]:
         kwargs: dict[str, Any] = {"from_entity": sid, "type": rel, "limit": 500}
@@ -196,7 +208,7 @@ class GraphQA:
         usage.add(parsed.usage)
         matches = await self.resolve(parsed.subject)
         on_record: list[tuple[str, str, list[Any]]] = []  # (subject, relation, every stint) for relations with stints
-        for match in matches[:2]:
+        for match in matches[:3]:
             sid = match.entity.id if hasattr(match, "entity") else match.id
             for rel in parsed.relations:  # best-guess relation first; the first one with a stint in the window wins
                 every = await self.stints(sid, rel)
@@ -212,6 +224,14 @@ class GraphQA:
                 break
         if on_record and self.abstain:
             sid, rel, every = on_record[0]
+            if self.check_abstain and self.fallback:
+                # Extraction recall is imperfect, so an empty window is not proof. Read the subject's own page once;
+                # refuse only if it does not state an answer either.
+                checked = await self._fallback(q, parsed, matches, usage, t0, f"graph found no {rel} stint in the window; page check")
+                if checked.answer:
+                    checked.route = "abstain_checked"
+                    return checked
+                usage = checked.usage
             lines = "; ".join(
                 f"{r.properties.get('object_name')} [{fmt(r.properties.get('start'))} → {fmt(r.properties.get('end'))})"
                 for r in sorted(every, key=lambda r: r.properties.get("start") or 0)
@@ -232,14 +252,24 @@ class GraphQA:
 
         def score(r: Any) -> tuple:
             iv = self.interval_of(r)
+            known = iv.start != EARLIEST  # an unstated start spans everything, so it must not win on overlap alone
+            basis = -_RANK.get(r.properties.get("end_basis", "open"), 3)
+            if w.start is None and w.end is not None:  # "before X": the stint that held latest before X
+                return (known, min(iv.end if iv.end is not None else w.end, w.end), iv.start or 0, basis)
+            if w.end is None and w.start is not None:  # "after X": the first stint to hold after X
+                return (known, -max(iv.start if iv.start is not None else w.start, w.start), basis, 0)
             # most overlap first; on a boundary month, the stint already running beats the one starting then
             started_before = iv.start is None or w.start is None or iv.start < w.start
-            return (iv.overlap_months(w), started_before, -_RANK.get(r.properties.get("end_basis", "open"), 3), iv.contains(w))
+            ov = iv.overlap_months(w)
+            span = iv.overlap_months(Interval(None, None)) + w.overlap_months(Interval(None, None)) - ov
+            return (known, ov / max(1, span), started_before, basis, iv.contains(w))  # Jaccard: tight stints beat long ones
 
         best = max(hits, key=score)
+        if len(hits) > 1 and self.disambiguate and self.fallback:
+            best = await self._choose(q, hits, best, usage)
         ev = await self.evidence(best)
         iv = self.interval_of(best)
-        name = best.properties.get("object_name") or best.to_entity
+        name = re.sub(r"\s*\([^)]*\)\s*$", "", best.properties.get("object_name") or best.to_entity).strip() or best.to_entity
         return Prediction(
             q.qid,
             name,
@@ -263,6 +293,31 @@ class GraphQA:
             evidence=ev,
             explanation=f"{name} held {iv}, which overlaps {w} by {iv.overlap_months(w)} months.",
         )
+
+    async def _choose(self, q: Question, hits: list[Any], default: Any, usage: Usage) -> Any:
+        """Several stints overlap the window: the graph narrowed the page to these candidates, and the LLM (same model,
+        same answer prompt as every system) reads their dates and source quotes to pick one. Keeps the graph's own
+        choice when the reply names none of them."""
+        lines = []
+        for r in sorted(hits, key=lambda r: r.properties.get("start") or 0):
+            ev = await self.evidence(r)
+            quote = f' Source: "{ev[0]["quote"]}"' if ev and ev[0].get("quote") else ""
+            p = r.properties
+            end = fmt(p.get("end")) if p.get("end") is not None else "unknown/ongoing"
+            lines.append(f"- {p.get('object_name')}: from {fmt(p.get('start'))} to {end}.{quote}")
+        reply = await complete(self.model, ANSWER_SYSTEM, ANSWER_USER.format(context="\n".join(lines), question=q.question))
+        usage.add(reply.usage)
+        ans = final_answer(reply.text).lower()
+        if not ans:
+            return default
+        for r in hits:
+            if (r.properties.get("object_name") or "").lower() == ans:
+                return r
+        for r in hits:
+            name = (r.properties.get("object_name") or "").lower()
+            if name and (name in ans or ans in name):
+                return r
+        return default
 
     async def _read_timeline(self, q, parsed, sid, rel, every, usage, t0) -> Prediction:
         """The LLM reads the subject's timeline from the graph and does the date reasoning itself (no-time questions,

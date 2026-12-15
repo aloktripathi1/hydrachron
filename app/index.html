@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lerna: every head remembers when</title>
+<title>HydraChron: every head remembers when</title>
 <style>
 :root{--bg:#fbfbfa;--card:#fff;--ink:#1c1c1e;--muted:#6b6b70;--line:#e6e6e3;--ok:#1f7a4d;--bad:#b3261e;--accent:#2a5bd7;--win:rgba(42,91,215,.12);--bar:#c9cdd6}
 @media (prefers-color-scheme:dark){:root{--bg:#141416;--card:#1c1c1f;--ink:#ececee;--muted:#9a9aa0;--line:#2c2c30;--win:rgba(120,160,255,.18);--bar:#3a3d46;--accent:#7aa2ff;--ok:#5fcf97;--bad:#ff8a80}}
@@ -36,7 +36,7 @@ footer{margin-top:30px;color:var(--muted);font-size:12px}
 </head>
 <body>
 <main>
-<h1>Lerna</h1>
+<h1>HydraChron</h1>
 <p class="tag">Every head remembers when. Ask who held what, and when.</p>
 <nav role="tablist">
   <button role="tab" aria-selected="true" data-tab="ask">Ask</button>
@@ -106,7 +106,7 @@ function renderAnswer(d) {
   let h = `<div class="card"><p class="ans ${abstain ? 'none' : ''}">${abstain ? "Nothing held then" : esc(d.answer)}</p>`;
   h += `<span class="pill">${esc(d.subject.name)}</span><span class="pill">${esc(d.relation.type)}</span>`;
   if (d.window) h += `<span class="pill">${esc(d.window.text)}</span>`;
-  if (abstain) h += `<p class="muted">${esc(d.relation.type)} stints are on record for ${esc(d.subject.name)}, and none overlaps the window. Lerna says so instead of guessing.</p>`;
+  if (abstain) h += `<p class="muted">${esc(d.relation.type)} stints are on record for ${esc(d.subject.name)}, and none overlaps the window. HydraChron says so instead of guessing.</p>`;
   const p = d.path;
   h += `<div class="path"><b>${esc(p.subject)}</b> -${esc(p.relation)}${p.valid ? " " + esc(p.valid) : ""}&rarr; <b>${esc(p.object ?? "none in window")}</b>`
      + (d.window ? ` &nbsp;|&nbsp; window [${esc(d.window.start_text)} to ${esc(d.window.end_text)})` : "") + `</div>`;
@@ -147,7 +147,7 @@ fetch("/api/meta").then(r => r.json()).then(m => {
   (m.examples.ask || []).forEach(q => chip("#ex-ask", q, () => { $("#q").value = q; ask(q); }));
   (m.examples.kyc || []).forEach(e => chip("#ex-kyc", `${e.role}: ${e.who} ${e.when}`, () => { $("#who").value = e.who; $("#role").value = e.role; $("#when").value = e.when; kyc(e.who, e.role, e.when); }));
   (m.examples.cotenure || []).forEach(e => chip("#ex-co", `${e.org} ${e.when}`, () => { $("#org").value = e.org; $("#cwhen").value = e.when; co(e.org, e.when); }));
-  const src = m.source === "gold" ? "the crowd-annotated TimeQA facts (a ceiling, not Lerna's extraction)" : `facts extracted from Wikipedia by ${esc(m.model)}`;
+  const src = m.source === "gold" ? "the crowd-annotated TimeQA facts (a ceiling, not HydraChron's extraction)" : `facts extracted from Wikipedia by ${esc(m.model)}`;
   $("#foot").textContent = `Graph: SelfGraph, embedded Kuzu snapshot of ${src}. No LLM runs in this demo. Data: TimeQA hard test pages (Wikipedia, CC BY-SA).`;
 });
 </script>

@@ -130,7 +130,7 @@ def to_extraction(sid: str, subject_type: str, subject: str, page_id: str, stint
     for s in stints:
         oid = entity_id(s.obj_type, s.obj)
         ent = entities.setdefault(oid, {"id": oid, "type": s.obj_type, "name": s.obj, "aliases": []})
-        ent["aliases"] = sorted({*ent["aliases"], *(a for a in s.aliases if a and a != s.obj)})
+        ent["aliases"] = sorted({*ent.get("aliases", []), *(a for a in s.aliases if a and a != s.obj)})
         span = locate(text, s.quote)
         evidence = {"source_id": page_id, "quote": s.quote[:1000] or None}
         if span:

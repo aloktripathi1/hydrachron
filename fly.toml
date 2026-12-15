@@ -1,4 +1,4 @@
-app = "lerna-demo"
+app = "hydrachron-demo"
 primary_region = "iad"
 
 [build]

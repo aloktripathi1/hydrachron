@@ -11,9 +11,9 @@ pool: 40      # hybrid: fused candidates before reranking
 
 # Graph
 store: kuzu      # hydradb (needs a HydraDB node, see make hydradb) | kuzu (embedded). The numbers in results/ were run on kuzu.
-parser: llm      # llm | rules (TimeQA question templates; ablation)
+parser: rules   # rules = TimeQA question templates first, the LLM parses only questions no template matches | llm = always the LLM
 
-concurrency: 8
+concurrency: 32
 
 # OpenRouter list prices in USD per million tokens (fetched from https://openrouter.ai/api/v1/models). The spend guard
 # prefers the cost OpenRouter reports per call and falls back to these.

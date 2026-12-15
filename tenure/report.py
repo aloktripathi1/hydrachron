@@ -11,16 +11,18 @@ from .ontology import BY_PID
 from .scoring import bootstrap_ci, is_unanswerable, mcnemar, percentile, score_one
 from .timeparse import parse_window
 
-ORDER = ["vector", "hybrid", "vector_entity", "gold_page", "graph", "graph_llm_time", "graph_no_abstain", "graph_rules", "graph_oracle"]
+ORDER = ["vector", "hybrid", "vector_entity", "gold_page", "graph", "graph_llm_time", "graph_strict", "graph_no_abstain", "graph_llm_parse", "graph_rank_only", "graph_oracle"]
 LABELS = {
     "vector": "Vector RAG (dense top-k)",
     "hybrid": "Hybrid RAG (BM25 + dense + rerank)",
     "vector_entity": "Vector RAG, routed to the subject's page",
     "gold_page": "Gold page in context (reading ceiling)",
-    "graph": "**Lerna (SelfGraph)**",
+    "graph": "**HydraChron (SelfGraph)**",
     "graph_llm_time": "Ablation: graph timeline, LLM does the dates",
+    "graph_strict": "Ablation: strict abstention (no page check before refusing)",
     "graph_no_abstain": "Ablation: no abstention, fall back to RAG",
-    "graph_rules": "Ablation: template parser, no LLM at query time",
+    "graph_rank_only": "Ablation: no LLM choice among overlapping stints, graph ranking only",
+    "graph_llm_parse": "Ablation: LLM parses every question (default: templates first, LLM only on no match)",
     "graph_oracle": "Gold graph (annotated facts, graph ceiling)",
 }
 ORACLE = {"gold_page", "graph_oracle"}
@@ -107,7 +109,7 @@ def write_report(split_dir: Path, ingest: dict[str, dict]) -> str:
     if tests:
         lines.append("")
         lines.append(
-            f"Paired exact McNemar test, Lerna vs {tests['graph_vs']}: Lerna right and baseline wrong on "
+            f"Paired exact McNemar test, HydraChron vs {tests['graph_vs']}: HydraChron right and baseline wrong on "
             f"{tests['b_only']} questions, the reverse on {tests['a_only']}; p = {tests['p_value']:.2e}."
         )
     table = "\n".join(lines)

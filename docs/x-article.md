@@ -4,7 +4,7 @@ rag has a blind spot and it took me a hackathon to see it clearly.
 
 ask a vector database "which team did this footballer play for between april 1987 and november 1988" and it finds the paragraph that smells right. a paragraph about his career. maybe the wrong player with a similar bio. it hands that to an llm, and the llm has to do the date math in its head. that is the part llms are worst at.
 
-so i built lerna. the tagline is "every head remembers when". (the hydra had a lot of heads. get it.)
+so i built hydrachron. the tagline is "every head remembers when". (the hydra had a lot of heads. get it.)
 
 how it works, in one breath: every wikipedia page goes through one extraction call that writes down stints. who, what relation, which object, start, end, and the quote that proves it. those become edges in a graph (selfgraph, the open source graph layer from the hydradb folks), and each edge knows when it started and when it stopped. then a question is just a graph read: this person, this relation, this window. the graph hands back what overlaps. no similarity search, no llm date arithmetic.
 
@@ -33,10 +33,10 @@ results table (official test split, 3,078 questions, em with 95% bootstrap ci):
 |---|---|---|---|
 | vector rag | [fill from results/test/RESULTS.md] | | |
 | hybrid rag (bm25 + dense + rerank) | [fill] | | |
-| lerna | [fill] | | |
+| hydrachron | [fill] | | |
 | gold graph (ceiling, not a result) | 98.2 | 96.6 | 0 |
 
-the paired mcnemar p-value of lerna against the best baseline goes right under that table, plus the one-off build cost spread over all questions.
+the paired mcnemar p-value of hydrachron against the best baseline goes right under that table, plus the one-off build cost spread over all questions.
 
 what i did not do: i could not run the hydradb node on my machine (no docker, no root), so every number is on embedded kuzu through the same selfgraph store interface. the config switch is one line. also timeqa is wikipedia, not a kyc file, and 28% of it is sports. i say that in the readme too.
 

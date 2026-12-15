@@ -1,8 +1,8 @@
-# Lerna: who held what, when
+# HydraChron: who held what, when
 
 **Every head remembers when.**
 
-RAG finds the passage that looks right. It can't tell you it stopped being true. Lerna (Python package: `tenure`) turns
+RAG finds the passage that looks right. It can't tell you it stopped being true. HydraChron (Python package: `tenure`) turns
 documents into a timeline graph of people and organizations, using SelfGraph, and answers "who held what, when" with the
 answer, the graph path, and the source quote. If nothing held at the time asked about, it says so instead of guessing.
 
@@ -31,7 +31,7 @@ Vector RAG handles step 1 poorly (similar bios crowd the top-k), step 2 partiall
 leaves steps 3 and 4 to the LLM, which is where LLMs are weakest. Published numbers show the gap even with the right
 page handed over: GPT-4 drops from 71.6 EM on easy to 54.6 on hard ([AdapTime, 2026](https://arxiv.org/abs/2604.24175)).
 
-Lerna moves steps 2 to 4 into the data structure:
+HydraChron moves steps 2 to 4 into the data structure:
 
 ```
 Attaphol Buspakom --MEMBER_OF_TEAM [Jan 1985 → Jan 1989)--> Port F.C          "He played for the club until 1989"
@@ -56,11 +56,15 @@ flowchart LR
   C --> D[(HydraDB: entities, relations with effective time, chunks, evidence)]
   C -->|stated ends| E[relations end at stated time]
   E --> D
-  Q[Question] --> P[Parse: subject, relation types; time window by rule]
+  Q[Question] --> P[Parse: templates first, LLM only if none matches; time window by rule]
   P --> R[entities.find subject]
   R --> S[relations.list valid_from/valid_to]
-  S -->|hits| T[Best overlap → answer + path + quote]
-  S -->|stints exist, none overlap| U[Abstain, with the timeline as proof]
+  S -->|one hit| T[Answer + path + quote]
+  S -->|several hits| W[LLM picks among only those stints and their quotes]
+  W --> T
+  S -->|stints exist, none overlap| X[Read the subject's page once]
+  X -->|page states nothing either| U[Abstain, with the timeline as proof]
+  X -->|page has an answer| T
   S -->|no stints| V[Graph-routed RAG on the subject's page]
 ```
 
@@ -68,11 +72,17 @@ flowchart LR
   the page, writes entities (with the page as external id), one relation per stint (effective time = start), and
   evidence quotes with character offsets. Objects resolve across pages, so "Conservative Party" is one node for every
   MP who belonged to it.
-- **Ends** (`tenure/graph/ends.py`): SelfGraph only ends a relation through supersede. Lerna writes the same
+- **Ends** (`tenure/graph/ends.py`): SelfGraph only ends a relation through supersede. HydraChron writes the same
   retirement at the stated end time, so SelfGraph's range reads see when a stint stopped. Proposed upstream as
   `relations.end()` in [docs/upstream-pr.md](docs/upstream-pr.md).
-- **Answering** (`tenure/graph/qa.py`): time windows are parsed by rule (`tenure/timeparse.py`), never by the LLM.
-- **Connected parties** (`lerna cotenure "Port F.C" "between Jan 1987 and Dec 1988"`): everyone with a stint at an
+- **Answering** (`tenure/graph/qa.py`): time windows are parsed by rule (`tenure/timeparse.py`), never by the LLM. The
+  question's subject and relation come from TimeQA's published question templates; the LLM parses only a question no
+  template matches. The subject resolves to the entity that is a page's own subject (objects of other pages carry the
+  same names). One overlapping stint is the answer. Several are ranked by Jaccard overlap with the window (open
+  windows: the stint nearest the boundary; unstated starts rank last), and the LLM then chooses among only those
+  candidates and their source quotes. When no stint overlaps, the subject's page is read once before refusing, because
+  extraction recall is imperfect.
+- **Connected parties** (`hydrachron cotenure "Port F.C" "between Jan 1987 and Dec 1988"`): everyone with a stint at an
   organization during a window, across all documents.
 
 ### Store: HydraDB or Kuzu
@@ -101,13 +111,15 @@ Systems in the table:
 | Hybrid RAG | BM25 + dense, fused, cross-encoder reranked. A tuned RAG, not a strawman. |
 | Vector RAG routed to the subject's page | How much of the gain is only entity routing. |
 | Gold page in context | Retrieval is perfect; only the LLM's reading and date reasoning remain. Oracle. |
-| Lerna | The system. |
+| HydraChron | The system. |
 | Ablation: graph timeline, LLM does the dates | Same graph read, but the LLM decides the overlap. Isolates the value of computing time in the graph. |
-| Ablation: no abstention | When nothing overlaps, fall back to RAG instead of refusing. |
-| Ablation: template parser | No LLM at query time at all. |
-| Gold graph | The crowd-annotated facts loaded through the same pipeline. The graph's ceiling; the gap to Lerna is extraction error. Oracle. |
+| Ablation: strict abstention | Refuse as soon as no stint overlaps, without the page check. |
+| Ablation: no abstention | When nothing overlaps, always fall back to RAG. |
+| Ablation: rank only | Several overlapping stints are ranked by the graph, with no LLM choice. |
+| Ablation: LLM parser | The LLM parses every question instead of templates first. |
+| Gold graph | The crowd-annotated facts loaded through the same pipeline. The graph's ceiling; the gap to HydraChron is extraction error. Oracle. |
 
-Systems are split into two tiers by budget. The headline tier (vector, hybrid, Lerna) runs on all 3,078 test questions. The extra systems and ablations run on a fixed 500-question sample drawn with `random.Random(0)` from question ids alone (`subsets/test500.txt`, committed), over the same pooled corpus and the same graph build. Their paired comparisons are on those 500 questions only.
+Systems are split into two tiers by budget. The headline tier (vector, hybrid, HydraChron) runs on all 3,078 test questions. The extra systems and ablations run on a fixed 500-question sample drawn with `random.Random(0)` from question ids alone (`subsets/test500.txt`, committed), over the same pooled corpus and the same graph build. Their paired comparisons are on those 500 questions only.
 
 Cost is reported per question twice: query only, and including the one-off graph build spread over the questions.
 Latency is p50/p95 wall time per question.
@@ -172,13 +184,13 @@ Measured without any LLM, official hard test split, 3,078 questions, rules parse
 | Gold graph (annotated facts through the same pipeline), **oracle ceiling, not a result** | 98.2 | 97.7-98.7 | 98.5 | 98.5 | 96.6 |
 
 The gold graph loads TimeQA's crowd-annotated facts instead of extracting them. It shows that the graph read, the
-interval arithmetic and the abstention rule are sound when the graph is right; the gap between it and Lerna is
+interval arithmetic and the abstention rule are sound when the graph is right; the gap between it and HydraChron is
 extraction error. It is never the headline.
 
-Rows to fill by `make eval`: Vector RAG, Hybrid RAG, Lerna (all 3,078 questions), then on the 500-question sample
+Rows to fill by `make eval`: Vector RAG, Hybrid RAG, HydraChron (all 3,078 questions), then on the 500-question sample
 the extras. Reported per system: EM, F1, EM on answerable, abstain recall, 95% bootstrap CI, dollars per question
 (query only, and with the one-off build amortized over all 3,078 questions), p50/p95 latency, and the paired exact
-McNemar p-value of Lerna against the best baseline.
+McNemar p-value of HydraChron against the best baseline.
 
 ## Run it
 
@@ -192,8 +204,8 @@ make estimate                   # token and dollar estimate per stage, free
 make eval-quick                 # smoke test + tuning set: 300 seeded dev questions, vector/hybrid/graph
 FINAL=1 scripts/run_all.sh      # or: make eval && make eval-extras  (test split, run once)
 make demo                       # http://localhost:8000
-lerna ask "Which position did Crispin Blunt hold in Feb 2011?"
-lerna cotenure "Port F.C" "between Jan 1987 and Dec 1988"
+hydrachron ask "Which position did Crispin Blunt hold in Feb 2011?"
+hydrachron cotenure "Port F.C" "between Jan 1987 and Dec 1988"
 ```
 
 All LLM calls are cached in `.cache/llm.sqlite` with their original token counts, cost and latency. Shipping that
@@ -208,7 +220,7 @@ footer) because it needs no LLM; after the final run, `python -m app.snapshot ex
 extracted --model <model>` replaces it with the extracted graph, which also carries the model's verbatim quotes.
 
 ```bash
-docker build -t lerna . && docker run -p 8000:8000 lerna
+docker build -t hydrachron . && docker run -p 8000:8000 hydrachron
 ```
 
 Render: connect the repo, it reads `render.yaml` (Docker runtime, free plan, `/healthz`). Fly: `fly launch --copy-config

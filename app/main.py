@@ -1,4 +1,4 @@
-"""Lerna demo: ask who held what, when. Answers come from the embedded graph; no LLM is called.
+"""HydraChron demo: ask who held what, when. Answers come from the embedded graph; no LLM is called.
 
     uvicorn app.main:app            # restores app/data/snapshot.json.gz into embedded Kuzu on first start
 """
@@ -53,7 +53,7 @@ async def lifespan(app: FastAPI):
         yield
 
 
-app = FastAPI(title="Lerna", lifespan=lifespan)
+app = FastAPI(title="HydraChron", lifespan=lifespan)
 
 
 class Ask(BaseModel):

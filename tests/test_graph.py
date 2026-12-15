@@ -39,7 +39,7 @@ async def _graph():
 
 async def test_answers_from_the_graph():
     graph = await _graph()
-    qa = GraphQA(graph, {PAGE.page_id: PAGE}, "fake/none", parser="rules")
+    qa = GraphQA(graph, {PAGE.page_id: PAGE}, "fake/none", parser="rules", disambiguate=False)
     cases = {
         "Which team did Attaphol Buspakom play for between Apr 1987 and Nov 1988?": {"Port F.C", "Thailand national football team"},
         "Which team did Attaphol Buspakom play for in Mar 1990?": {"Pahang FA", "Thailand national football team"},
@@ -50,6 +50,15 @@ async def test_answers_from_the_graph():
         assert pred.route == "graph", pred
         assert pred.answer in gold, (q, pred.answer)
         assert pred.path and pred.path[0]["relation"] == "MEMBER_OF_TEAM"
-    pred = await qa.answer(Question("q", "Which team did Attaphol Buspakom play for in Mar 2001?", [""], PAGE.page_id, "P54"))
+    strict = GraphQA(graph, {PAGE.page_id: PAGE}, "fake/none", parser="rules", check_abstain=False)
+    pred = await strict.answer(Question("q", "Which team did Attaphol Buspakom play for in Mar 2001?", [""], PAGE.page_id, "P54"))
     assert pred.route == "abstain" and pred.answer == ""
+    # default: the subject's page is read once before refusing; here it states no answer either, so the graph still refuses
+    from tenure.llm import register_fake
+    from tenure.prompts import ANSWER_SYSTEM, ANSWER_USER
+
+    q2 = "Which team did Attaphol Buspakom play for in Mar 2001?"
+    register_fake("fake/none", ANSWER_SYSTEM, ANSWER_USER.format(context=PAGE.passages[0].render(), question=q2), "Answer: unanswerable")
+    pred = await qa.answer(Question("q", q2, [""], PAGE.page_id, "P54"))
+    assert pred.answer == "" and pred.route == "abstain"
     await graph.__aexit__(None, None, None)

@@ -7,7 +7,7 @@ SPLIT ?= test
 # The headline systems run on every test question; the oracle graph costs no LLM calls.
 SYSTEMS ?= vector,hybrid,graph,graph_oracle
 # Extra baselines and ablations run on the committed 500-question sample (subsets/test500.txt).
-EXTRAS ?= vector_entity,gold_page,graph_llm_time,graph_no_abstain,graph_rules
+EXTRAS ?= vector_entity,gold_page,graph_llm_time,graph_strict,graph_rank_only,graph_llm_parse
 TIMEQA_COMMIT = 38b05989070c1168b2bef3d5a2656afeeba763dc
 HYDRADB_COMMIT ?= main
 

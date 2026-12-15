@@ -26,7 +26,7 @@ from .scoring import is_unanswerable, score_one
 
 ROOT = Path(__file__).resolve().parent.parent
 RAG = {"vector", "hybrid", "vector_entity", "gold_page"}
-GRAPH = {"graph", "graph_llm_time", "graph_no_abstain", "graph_rules", "graph_oracle"}
+GRAPH = {"graph", "graph_llm_time", "graph_strict", "graph_no_abstain", "graph_llm_parse", "graph_rank_only", "graph_oracle"}
 
 
 def load_config(path: str | None, overrides: dict) -> dict:
@@ -128,9 +128,11 @@ async def evaluate(args: argparse.Namespace) -> None:
                 for s in todo:
                     qa = GraphQA(
                         graph, pages, cfg["llm"],
-                        parser="rules" if s == "graph_rules" else cfg["parser"],
+                        parser="llm" if s == "graph_llm_parse" else cfg["parser"],
                         time_reasoning="llm" if s == "graph_llm_time" else "graph",
                         abstain=s != "graph_no_abstain",
+                        check_abstain=s != "graph_strict",
+                        disambiguate=s != "graph_rank_only",
                         k=cfg["k"],
                     )
                     await run_system(s, qa, questions, out_dir / f"{s}.jsonl", cfg["concurrency"])
@@ -140,6 +142,20 @@ async def evaluate(args: argparse.Namespace) -> None:
     merged = {**(json.loads(prev.read_text()) if prev.exists() else {}), **ingest}
     prev.write_text(json.dumps(merged, indent=2))
     print("\n" + write_report(out_dir, merged))
+
+
+async def build_only(args: argparse.Namespace) -> None:
+    """Extract and write the graph for a split without answering anything (the slow, paid step)."""
+    from .graph.build import build
+
+    cfg = load_config(args.config, {"store": args.store})
+    _, pages = load_split(args.split)
+    manifest = await build(
+        pages, store=cfg["store"], namespace=f"timeqa-{args.split}", model=cfg["extract_llm"],
+        out_dir=ROOT / "results" / args.split, concurrency=args.concurrency or cfg["concurrency"],
+    )
+    print(json.dumps(manifest["counts"]), file=sys.stderr)
+    print(llm.spend_report("graph build"), file=sys.stderr)
 
 
 async def ask(args: argparse.Namespace) -> None:
@@ -177,7 +193,7 @@ async def cotenure(args: argparse.Namespace) -> None:
 def main(argv: list[str] | None = None) -> None:
     load_dotenv(ROOT / ".env")
     logging.basicConfig(level=os.environ.get("TENURE_LOG", "WARNING"))
-    p = argparse.ArgumentParser(prog="lerna")
+    p = argparse.ArgumentParser(prog="hydrachron")
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in ("eval", "ask"):
         sp = sub.add_parser(name)
@@ -192,6 +208,11 @@ def main(argv: list[str] | None = None) -> None:
     ev.add_argument("--ids-file", help="question ids to answer, one per line (see subsets/)")
     ev.add_argument("--corpus", choices=["split", "questions"], default="split")
     ev.add_argument("--rebuild", action="store_true")
+    bd = sub.add_parser("build", help="build the extracted graph of a split (paid LLM calls, cached)")
+    bd.add_argument("--split", default="test", choices=["test", "dev"])
+    bd.add_argument("--config")
+    bd.add_argument("--store", choices=["hydradb", "kuzu"])
+    bd.add_argument("--concurrency", type=int)
     ss = sub.add_parser("subsample", help="write a seeded random sample of question ids to subsets/")
     ss.add_argument("--split", default="test")
     ss.add_argument("--n", type=int, required=True)
@@ -215,7 +236,7 @@ def main(argv: list[str] | None = None) -> None:
         out.write_text(f"# {len(ids)} {args.split} question ids, random.Random({args.seed}).sample, drawn from ids only\n" + "\n".join(ids) + "\n")
         print(f"wrote {len(ids)} ids to {out}")
         return
-    asyncio.run({"eval": evaluate, "ask": ask, "cotenure": cotenure}[args.cmd](args))
+    asyncio.run({"eval": evaluate, "ask": ask, "cotenure": cotenure, "build": build_only}[args.cmd](args))
 
 
 if __name__ == "__main__":

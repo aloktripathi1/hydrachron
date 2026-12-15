@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: lerna
+    name: hydrachron
     runtime: docker
     plan: free
     healthCheckPath: /healthz
