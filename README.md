@@ -221,6 +221,24 @@ So the supportable claim is narrower than "graph beats RAG": on the full split H
 hybrid retriever is as good or better on EM, mainly because the graph answers too often when nothing held. The
 extraction step, not the graph read, is the limit (the gold graph reaches 98.2 EM).
 
+**Against published TimeQA hard results.** Prior work reports on the same official hard test split, but in an easier
+setting: the model is **fine-tuned on TimeQA's training set** and **given the question's own Wikipedia page**. HydraChron is
+zero-shot (no training on TimeQA at all) and has to find the right page itself among all 749 test pages.
+
+| System | Setting | EM | F1 |
+|---|---|---|---|
+| BigBird (Chen et al., 2021) | fine-tuned, gold page given | 42.4 | 50.9 |
+| FiD (Chen et al., 2021) | fine-tuned, gold page given | 46.8 | 54.6 |
+| DocTime (Mathur et al., 2022) | fine-tuned, gold page given | 48.2 | 56.4 |
+| Longformer + TML (Chen et al., 2023) | fine-tuned, gold page given | 48.7 | 58.5 |
+| LongT5-ERR (Su et al., 2023), best published fine-tuned | fine-tuned, gold page given | **54.0** | **62.0** |
+| **HydraChron** | **zero-shot, open 749-page corpus, 24B model** | 48.7 | 57.7 |
+
+Source: Su et al., *Fusing Temporal Graphs into Transformers for Time-Sensitive Question Answering*, Findings of EMNLP 2023,
+Table 2. HydraChron matches the original TimeQA baselines (above FiD and DocTime, level with Longformer + TML on EM) without
+any training data and without being handed the page, at $0.0003 per question including the graph build. It does **not**
+reach the best published number (LongT5-ERR, 54.0 EM). The settings differ, so this is context, not a leaderboard claim.
+
 The development tuning sample (300 seeded dev questions over their own 244 pages) is in [docs/dev-results.md](docs/dev-results.md).
 Tuning stopped when the gains flattened; the test split was run once and no code was changed after looking at its output.
 
